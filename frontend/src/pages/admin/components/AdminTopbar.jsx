@@ -1,19 +1,15 @@
 import {
   Bell,
   CircleUserRound,
-  FileBarChart,
   Menu,
-  Search,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const dummyNotifications = [
-  { title: "Pesanan baru masuk", detail: "1 pesanan menunggu verifikasi.", time: "Baru saja" },
-  { title: "Armada perlu perhatian", detail: "Toyota Avanza sedang dalam servis.", time: "5 menit lalu" },
-  { title: "Rekap bulanan tersedia", detail: "Laporan bulan ini siap dilihat.", time: "1 jam lalu" },
-];
+import { Link } from "react-router-dom";
+import { notificationTime, useNotifications } from "../notifikasi/feed.jsx";
 
-export default function AdminTopbar({ setOpen, notifications = dummyNotifications, userLabel = "Tri Handoko", notificationState }) {
+export default function AdminTopbar({ setOpen }) {
+  const { userLabel, pending, state } = useNotifications();
   const [now, setNow] = useState(new Date());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -43,26 +39,26 @@ export default function AdminTopbar({ setOpen, notifications = dummyNotification
           onClick={() => setNotificationsOpen((value) => !value)}
         >
           <Bell size={17} />
-          {notifications.length > 0 && <i>{notifications.length}</i>}
+          {pending.length > 0 && <i>{pending.length}</i>}
         </button>
         {notificationsOpen && (
           <div className="admin-notification-menu">
             <div className="admin-notification-heading">
               <b>Notifikasi</b>
-              <span>{notifications.length} notifikasi</span>
+              <span>{pending.length} menunggu konfirmasi</span>
             </div>
-            {!notifications.length && <p className="p-3 text-xs">{notificationState || "Belum ada notifikasi."}</p>}
-            {notifications.map((notification) => (
-              <button key={notification.title} className="admin-notification-item">
+            {!pending.length && <p className="p-3 text-xs">{state || "Belum ada pesanan yang menunggu konfirmasi."}</p>}
+            {pending.slice(0, 3).map((notification) => (
+              <Link key={notification.id} to={`/admin/orders/${notification.id}/confirm`} onClick={() => setNotificationsOpen(false)} className="admin-notification-item">
                 <span className="admin-notification-dot" />
                 <span>
-                  <b>{notification.title}</b>
-                  <small>{notification.detail}</small>
-                  <em>{notification.time}</em>
+                  <b>Pesanan baru masuk</b>
+                  <small>{notification.detail} · {notification.customer}</small>
+                  <em>{notificationTime(notification.time, now)}</em>
                 </span>
-              </button>
+              </Link>
             ))}
-            {notifications === dummyNotifications && <button className="admin-notification-footer">Lihat semua notifikasi</button>}
+            <Link to="/admin/notifikasi" onClick={() => setNotificationsOpen(false)} className="admin-notification-footer block text-center">Lihat semua notifikasi</Link>
           </div>
         )}
       </div>

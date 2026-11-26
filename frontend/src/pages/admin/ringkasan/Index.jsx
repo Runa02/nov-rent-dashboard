@@ -81,15 +81,11 @@ function Summary({ user }) {
   const drivers = countBy((records.drivers || []).map(driver => driverStatuses[driver.status].label));
   const freeDrivers = (records.drivers || []).filter(driver => driver.status === "available" && !driver.assignmentOrderId).length;
   const verify = orders.get("Menunggu Verifikasi") || 0;
-  const service = cars.get("Servis") || 0;
   const notes = {
     cars: `${cars.get("Tersedia") || 0} tersedia untuk disewa`,
     orders: `${verify} menunggu verifikasi`,
     drivers: `${freeDrivers} siap menerima pesanan`,
   };
-  const notifications = [];
-  if (ready && verify) notifications.push({ title: "Verifikasi pesanan", detail: notes.orders });
-  if (ready && service) notifications.push({ title: "Armada dalam servis", detail: `${service} kendaraan` });
   const latest = [...(records.orders || [])].sort((a, b) => b.created - a.created || a.id.localeCompare(b.id)).slice(0, 5);
 
   return (
@@ -97,8 +93,7 @@ function Summary({ user }) {
       {showLoading && user !== null && !failed.length && <DatabaseLoading message="Memuat ringkasan rental..." />}
       <AdminSidebar open={open} setOpen={setOpen} />
       <div className="admin-content">
-        <AdminTopbar setOpen={setOpen} notifications={notifications} userLabel={user?.displayName || user?.email || "Admin"}
-          notificationState={failed.length ? "Gagal memuat data." : !ready ? "Data belum tersedia." : undefined} />
+        <AdminTopbar setOpen={setOpen} />
         <main className="space-y-5 px-4 pt-[88px] pb-6 text-[#18345f] md:px-[34px] md:pt-[98px]">
           <header>
             <p className="mb-2 text-[10px] font-bold tracking-widest text-blue-600">OPERASIONAL RENTAL</p>

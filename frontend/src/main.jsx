@@ -9,6 +9,8 @@ import OrderManagementPage from "./pages/admin/orders/Index.jsx";
 import OrderConfirmationPage from "./pages/admin/orders/confirmation.jsx";
 import ManajemenDriver from "./pages/admin/drivers/Index.jsx";
 import DriverFormPage from "./pages/admin/drivers/form.jsx";
+import NotificationLayout from "./pages/admin/notifikasi/feed.jsx";
+import Notifikasi from "./pages/admin/notifikasi/Index.jsx";
 import "./index.css";
 import "./styles.css";
 
@@ -17,24 +19,27 @@ createRoot(document.getElementById("root")).render(
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
-      <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+      <Route element={<NotificationLayout />}>
+        <Route path="/admin/notifikasi" element={<Notifikasi />} />
+        <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
 
-      <Route path="/admin/cars" element={<FleetManagementPage />} />
+        <Route path="/admin/cars" element={<FleetManagementPage />} />
 
-      <Route path="/admin/cars/create" element={<FleetFormPage />} />
+        <Route path="/admin/cars/create" element={<FleetFormPage />} />
 
-      <Route path="/admin/cars/:id/edit" element={<FleetFormPage />} />
+        <Route path="/admin/cars/:id/edit" element={<FleetFormPage />} />
 
-      <Route path="/admin/orders" element={<OrderManagementPage />} />
+        <Route path="/admin/orders" element={<OrderManagementPage />} />
 
-      <Route
-        path="/admin/orders/:id/confirm"
-        element={<OrderConfirmationPage />}
-      />
+        <Route
+          path="/admin/orders/:id/confirm"
+          element={<OrderConfirmationPage />}
+        />
 
-      <Route path="/admin/drivers" element={<ManajemenDriver />} />
-      <Route path="/admin/drivers/create" element={<DriverFormPage />} />
-      <Route path="/admin/drivers/:id/edit" element={<DriverFormPage />} />
+        <Route path="/admin/drivers" element={<ManajemenDriver />} />
+        <Route path="/admin/drivers/create" element={<DriverFormPage />} />
+        <Route path="/admin/drivers/:id/edit" element={<DriverFormPage />} />
+      </Route>
 
       <Route path="*" element={<App />} />
     </Routes>
