@@ -63,11 +63,11 @@ const initials = (name) =>
     .join("")
     .toUpperCase();
 
-function normalizeBooking(id, data) {
+function normalizeBooking(id, data, carRecord = {}) {
   const customer = data.customer || data.user || {};
-  const vehicle = data.vehicle || data.car || {};
-  const start = data.startDate || data.pickupDate || data.rentalStart;
-  const end = data.endDate || data.returnDate || data.rentalEnd;
+  const vehicle = { ...carRecord, ...(data.vehicle || data.car || {}) };
+  const start = data.startDate;
+  const end = data.endDate;
   const startText = dateText(start);
   const endText = dateText(end);
   const customerName =
@@ -99,7 +99,7 @@ function normalizeBooking(id, data) {
   );
 
   return {
-    id: data.orderId || data.bookingId || data.id || `#${id}`,
+    id: data.orderNumber || `#${id}`,
     ref: id,
     customer: customerName,
     email:
@@ -115,12 +115,9 @@ function normalizeBooking(id, data) {
       data.phone ||
       "-",
     car:
-      data.vehicleName ||
-      data.carName ||
-      vehicle.name ||
-      data.vehicleType ||
-      "Kendaraan",
-    plate: data.plateNumber || data.plate || vehicle.plateNumber || "-",
+      data.vehicleName || vehicle.name ||
+      [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "Kendaraan",
+    plate: data.plateNumber || vehicle.plateNumber || vehicle.plate || "-",
     period:
       data.period ||
       (startText !== "-" || endText !== "-"
@@ -133,10 +130,7 @@ function normalizeBooking(id, data) {
       data.status ||
       "Menunggu Konfirmasi",
     paymentStatus:
-      data.paymentStatus ||
-      data.statusPayment ||
-      data.payment_status ||
-      data.status ||
+      data.paymentStatus || data.statusPayment || data.payment_status ||
       "Menunggu Pembayaran",
     payment:
       data.paymentMethod || data.methodPayment || data.payment_type || "-",
@@ -149,7 +143,7 @@ function normalizeBooking(id, data) {
     insuranceAmount,
     driverFee,
     deliveryFee,
-    created: dateText(data.createdAt || data.createdDate || data.orderDate),
+    created: dateText(data.created_at),
     uploaded: dateText(
       data.paymentUploadedAt || data.proofUploadedAt || data.updatedAt,
     ),
@@ -271,6 +265,7 @@ export default function OrderConfirmationPage() {
   const [loading, setLoading] = useState(true);
   const [paymentLoading, setPaymentLoading] = useState(true);
   const [paymentData, setPaymentData] = useState(null);
+  const [paymentId, setPaymentId] = useState(null);
   const [userRecord, setUserRecord] = useState(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -305,6 +300,15 @@ export default function OrderConfirmationPage() {
               console.error("Gagal memuat profil pengguna:", error);
               setUserRecord(null);
             });
+          if (data.carId) {
+            getDoc(doc(db, "cars", String(data.carId)))
+              .then((carSnapshot) => {
+                if (carSnapshot.exists()) {
+                  setBooking(normalizeBooking(snapshot.id, data, carSnapshot.data()));
+                }
+              })
+              .catch((error) => console.error("Gagal memuat kendaraan:", error));
+          }
           setLoadError("");
         }
         setLoading(false);
@@ -325,7 +329,9 @@ export default function OrderConfirmationPage() {
     const unsubscribePayment = onSnapshot(
       paymentQuery,
       (snapshot) => {
-        setPaymentData(snapshot.docs[0]?.data() || null);
+        const paymentSnapshot = snapshot.docs[0];
+        setPaymentId(paymentSnapshot?.id || null);
+        setPaymentData(paymentSnapshot?.data() || null);
         setPaymentLoading(false);
       },
       (error) => {
@@ -389,12 +395,26 @@ export default function OrderConfirmationPage() {
     try {
       await updateDoc(doc(db, "orders", id), {
         ...updates,
-        updatedAt: serverTimestamp(),
+        updated_at: serverTimestamp(),
       });
       return true;
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
       window.alert("Status pesanan gagal diperbarui di Firestore.");
+      return false;
+    }
+  };
+
+  const updatePaymentStatus = async (status) => {
+    if (!paymentId) return true;
+    try {
+      await updateDoc(doc(db, "payments", paymentId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    } catch (error) {
+      console.error("Gagal memperbarui status pembayaran:", error);
       return false;
     }
   };
@@ -408,6 +428,7 @@ export default function OrderConfirmationPage() {
       rejectionReason: reason.trim(),
     });
     if (!saved) return;
+    await updatePaymentStatus("rejected");
     setRejectOpen(false);
     setReason("");
     window.alert("Pesanan ditolak dan alasan berhasil disimpan.");
@@ -438,7 +459,7 @@ export default function OrderConfirmationPage() {
       statusPayment: "Sudah Dibayar",
       orderStatus: "Dikonfirmasi",
     });
-    if (saved) setConfirmed(true);
+    if (saved && (await updatePaymentStatus("paid"))) setConfirmed(true);
   };
 
   if (showLoading) {
