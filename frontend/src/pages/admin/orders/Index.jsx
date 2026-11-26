@@ -35,7 +35,7 @@ const money = (value) =>
     maximumFractionDigits: 0,
   }).format(value);
 
-const displayLabel = (value) =>
+export const displayLabel = (value) =>
   String(value || "-")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
@@ -53,7 +53,7 @@ const asDateText = (value) => {
   return String(value);
 };
 
-function normalizeOrder(snapshot) {
+export function normalizeOrder(snapshot) {
   const data = snapshot.data();
   const customer = data.customer || data.user || {};
   const vehicle = data.vehicle || data.car || {};

@@ -13,7 +13,7 @@ const dummyNotifications = [
   { title: "Rekap bulanan tersedia", detail: "Laporan bulan ini siap dilihat.", time: "1 jam lalu" },
 ];
 
-export default function AdminTopbar({ setOpen }) {
+export default function AdminTopbar({ setOpen, notifications = dummyNotifications, userLabel = "Tri Handoko", notificationState }) {
   const [now, setNow] = useState(new Date());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -43,15 +43,16 @@ export default function AdminTopbar({ setOpen }) {
           onClick={() => setNotificationsOpen((value) => !value)}
         >
           <Bell size={17} />
-          <i>3</i>
+          {notifications.length > 0 && <i>{notifications.length}</i>}
         </button>
         {notificationsOpen && (
           <div className="admin-notification-menu">
             <div className="admin-notification-heading">
               <b>Notifikasi</b>
-              <span>3 baru</span>
+              <span>{notifications.length} notifikasi</span>
             </div>
-            {dummyNotifications.map((notification) => (
+            {!notifications.length && <p className="p-3 text-xs">{notificationState || "Belum ada notifikasi."}</p>}
+            {notifications.map((notification) => (
               <button key={notification.title} className="admin-notification-item">
                 <span className="admin-notification-dot" />
                 <span>
@@ -61,13 +62,13 @@ export default function AdminTopbar({ setOpen }) {
                 </span>
               </button>
             ))}
-            <button className="admin-notification-footer">Lihat semua notifikasi</button>
+            {notifications === dummyNotifications && <button className="admin-notification-footer">Lihat semua notifikasi</button>}
           </div>
         )}
       </div>
       <button className="admin-user" aria-label="Profil">
         <div>
-          <b>Tri Handoko</b>
+          <b>{userLabel}</b>
         </div>
         <CircleUserRound size={22} />
       </button>

@@ -35,6 +35,10 @@ const statusTone = {
   Servis: "service",
 };
 
+export function carStatus(data) {
+  return data.status || (data.isAvailable === false ? "Disewa" : "Tersedia");
+}
+
 function formatPrice(value) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -73,9 +77,7 @@ export default function FleetManagementPage() {
         setCars(
           snapshot.docs.map((item) => {
             const data = item.data();
-            const status =
-              data.status ||
-              (data.isAvailable === false ? "Disewa" : "Tersedia");
+            const status = carStatus(data);
             return {
               id: item.id,
               name:

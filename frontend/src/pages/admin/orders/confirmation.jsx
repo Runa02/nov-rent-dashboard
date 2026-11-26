@@ -23,7 +23,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
-  updateDoc,
+  runTransaction,
   where,
 } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
@@ -62,6 +62,15 @@ const initials = (name) =>
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
+function needsDriver(order) {
+  const service = String(order.serviceType || order.rentalType || order.service || "")
+    .toLowerCase().replace(/[_-]/g, " ");
+  if (/lepas kunci|self drive|tanpa|without/.test(service)) return false;
+  return order.withDriver === true || /driver|sopir|supir/.test(service)
+    || Number(order.driverFee ?? order.driverPrice) > 0;
+}
+
 
 function normalizeBooking(id, data) {
   const customer = data.customer || data.user || {};
@@ -387,14 +396,32 @@ export default function OrderConfirmationPage() {
   const updateOrderStatus = async (updates) => {
     if (!id) return;
     try {
-      await updateDoc(doc(db, "orders", id), {
-        ...updates,
-        updatedAt: serverTimestamp(),
+      const ref = doc(db, "orders", id);
+      const saved = await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) throw new Error("Pesanan sudah dihapus.");
+        const order = snapshot.data();
+        const patch = { ...updates, updatedAt: serverTimestamp() };
+        if (updates.orderStatus === "Dikonfirmasi" && needsDriver(order)) {
+          if (!order.driverId) {
+            // Older orders may predate the dispatch trigger. Request assignment on first confirmation.
+            if (!order.dispatchState) transaction.update(ref, { dispatchRequestedAt: serverTimestamp() });
+            return false;
+          }
+          const driver = await transaction.get(doc(db, "drivers", order.driverId));
+          if (driver.data()?.assignmentOrderId !== id)
+            throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
+          if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
+            patch.customerPhone = userProfile.phone;
+        }
+        transaction.update(ref, patch);
+        return true;
       });
-      return true;
+      if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
+      return saved;
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
-      window.alert("Status pesanan gagal diperbarui di Firestore.");
+      window.alert(error.message || "Status pesanan gagal diperbarui di Firestore.");
       return false;
     }
   };
@@ -405,6 +432,7 @@ export default function OrderConfirmationPage() {
     const saved = await updateOrderStatus({
       paymentStatus: "Pembayaran Gagal",
       statusPayment: "Pembayaran Gagal",
+      orderStatus: "Ditolak",
       rejectionReason: reason.trim(),
     });
     if (!saved) return;
@@ -666,6 +694,7 @@ export default function OrderConfirmationPage() {
                         Layanan / Lokasi
                       </span>
                       <b>{booking.serviceNote}</b>
+                      {needsDriver(booking.raw) && <p>Sopir: {booking.raw.driverName || "Menunggu sopir siap jalan"}</p>}
                     </div>
                     <div>
                       <span className="block text-slate-400">Periode Sewa</span>
