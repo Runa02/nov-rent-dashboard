@@ -5,7 +5,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../../../config/firebase.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
-import DatabaseLoading from "../components/DatabaseLoading.jsx";
+import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -13,10 +13,8 @@ import {
   ChevronDown,
   Circle,
   Clock3,
-  Download,
   Funnel,
   MapPin,
-  Navigation,
   Phone,
   Plus,
   Radio,
@@ -232,9 +230,22 @@ function DriverStats() {
   );
 }
 
+function whatsappNumber(value) {
+  let number = String(value ?? "").replace(/[\s().-]/g, "");
+  if (number.startsWith("+")) number = number.slice(1);
+  else if (number.startsWith("00")) number = number.slice(2);
+  else if (number.startsWith("0")) number = "62" + number.slice(1);
+  else if (number.startsWith("8")) number = "62" + number;
+  return /^[1-9]\d{6,14}$/.test(number) ? number : "";
+}
+
 function DriverCard({ driver }) {
+  const trip = driver.trip || driver;
+  const phone = driver.assignmentOrderId && whatsappNumber(driver.trip?.guestPhone);
   const working = driver.status === "working";
   const status = driverStatuses[driver.status];
+  const photoUrl = typeof driver.photo === "string" ? driver.photo : driver.photo?.url;
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
   return (
     <article
       className={`${panel} relative p-[15px] hover:border-blue-300 focus-within:ring-2 focus-within:ring-blue-500`}
@@ -242,7 +253,16 @@ function DriverCard({ driver }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600">
-            <UserRound size={19} />
+            {photoUrl?.startsWith("https://") && photoUrl !== failedPhotoUrl ? (
+              <img
+                src={photoUrl}
+                alt=""
+                className="size-full rounded-full object-cover"
+                onError={() => setFailedPhotoUrl(photoUrl)}
+              />
+            ) : (
+              <UserRound size={19} />
+            )}
             <i
               className={`absolute right-0 bottom-0 size-3 rounded-full border-2 border-white ${status.dot}`}
             />
@@ -266,36 +286,23 @@ function DriverCard({ driver }) {
           <i className="size-2 rounded-full bg-current" /> {status.label}
         </span>
       </div>
-      {working && driver.car && (
+      {working && (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 text-[11px]">
+          {trip.car && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 text-[11px]">
             <CarFront size={17} className="text-slate-500" />
-            <strong className="font-semibold">{driver.car}</strong>
+            <strong className="font-semibold">{trip.car}</strong>
             <span className="rounded bg-slate-200 px-2.5 py-0.5 text-slate-600">
-              {driver.plate}
+              {trip.plate}
             </span>
             <span className="ml-auto text-slate-500">
-              {driver.transmission}
+              {trip.transmission}
             </span>
+          </div>}
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+            {trip.from && <><Circle size={13} /> {trip.from} <ArrowRight size={15} /></>}
+            <MapPin size={15} className="text-emerald-600" />
+            {trip.to || "Tujuan belum dicantumkan"}
           </div>
-          {driver.from && driver.to && (
-            <div className="mt-3 flex items-center gap-2 px-1 text-[11px] font-medium">
-              <span className="flex items-center gap-1.5">
-                <Circle size={13} strokeWidth={4} className="text-slate-500" />
-                {driver.from}
-              </span>
-              <span className="relative h-0.5 flex-1 bg-blue-200">
-                <ArrowRight
-                  size={19}
-                  className="absolute top-1/2 right-0 -translate-y-1/2 text-blue-600"
-                />
-              </span>
-              <span className="flex items-center gap-1.5 text-emerald-600">
-                <MapPin size={16} />
-                {driver.to}
-              </span>
-            </div>
-          )}
         </>
       )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5 text-[11px]">
@@ -304,11 +311,11 @@ function DriverCard({ driver }) {
             <span className="flex items-center gap-2 text-slate-500">
               <UserRound size={17} />
               <span>
-                {driver.guest ? (
+                {trip.guest ? (
                   <>
                     Tamu:{" "}
                     <strong className="font-semibold text-slate-800">
-                      {driver.guest}
+                      {trip.guest}
                     </strong>
                   </>
                 ) : (
@@ -316,32 +323,24 @@ function DriverCard({ driver }) {
                 )}
               </span>
             </span>
-            <div className="relative z-20 flex gap-2">
-              <button
-                type="button"
-                disabled
-                className={iconButton}
-                title="Fitur telepon belum tersedia"
-                aria-label="Telepon driver"
-              >
+            {phone ? (
+              <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer"
+                className={`relative z-20 ${iconButton}`}
+                title="Chat WhatsApp pelanggan" aria-label={`Chat WhatsApp dengan ${trip.guest || "pelanggan"}`}>
+                <Phone size={16} />
+              </a>
+            ) : (
+              <button type="button" disabled className={`relative z-20 opacity-50 ${iconButton}`}
+                title="Nomor WhatsApp pelanggan belum tersedia" aria-label="Nomor WhatsApp pelanggan belum tersedia">
                 <Phone size={16} />
               </button>
-              <button
-                type="button"
-                disabled
-                className={iconButton}
-                title="Fitur navigasi belum tersedia"
-                aria-label="Navigasi driver"
-              >
-                <Navigation size={16} />
-              </button>
-            </div>
+            )}
           </>
         ) : (
           <span
             className={`flex items-center gap-1.5 ${driver.status === "available" ? "text-emerald-600" : "text-slate-500"}`}
           >
-            <Clock3 size={14} /> {status.detail}
+            <Clock3 size={14} /> {driver.assignmentOrderId ? "Menunggu konfirmasi pesanan" : status.detail}
           </span>
         )}
       </div>
@@ -369,7 +368,21 @@ function ScheduleRow({ initials, name, route, children, time, standby }) {
   );
 }
 
+function rentalDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value.toDate?.() || new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+}
+
 function DriverContent({ search = "", status = "Semua Status", drivers }) {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+  const scheduled = drivers.filter(driver => {
+    if (driver.status !== "working" || !driver.trip) return false;
+    const start = rentalDay(driver.trip.start);
+    const end = rentalDay(driver.trip.end) || start;
+    return start && start <= today && today <= end;
+  });
   const keyword = search.toLowerCase().trim();
   const statusMap = {
     "Siap Jalan": "available",
@@ -413,37 +426,18 @@ function DriverContent({ search = "", status = "Semua Status", drivers }) {
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className={heading}>Jadwal Pendampingan Tamu Hari Ini</h2>
-          <span className="text-[11px] text-slate-500">2 Rute Berjalan</span>
+          <span className="text-[11px] text-slate-500">{scheduled.length} Rute Berjalan</span>
         </div>
         <ul className={`${panel} divide-y divide-slate-100`}>
-          <ScheduleRow
-            initials="BS"
-            name="Budi Santoso"
-            route="Surabaya City Tour (House of Sampoerna • Tunjungan Plaza)"
-            time="08:00 – 18:00"
-          >
-            Driver pendamping:{" "}
-            <span className="text-slate-600">Hendra Wijaya</span>
-          </ScheduleRow>
-          <ScheduleRow
-            initials="SM"
-            name="Sarah Melinda"
-            route="Penjemputan Bandara Juanda T2 → Hotel Majapahit"
-            time="Standby 14:30"
-            standby
-          >
-            Konfirmasi penerbangan tepat waktu
-          </ScheduleRow>
+          {scheduled.map(({ id, name, trip }) => (
+            <ScheduleRow key={id} name={trip.guest} initials={trip.guest.slice(0, 2).toUpperCase()}
+              route={trip.to || "Tujuan belum dicantumkan"} time="Sedang Bertugas">
+              Driver pendamping: {name}
+            </ScheduleRow>
+          ))}
+          {!scheduled.length && <li className="p-4 text-xs text-slate-500">Belum ada jadwal pendampingan hari ini.</li>}
         </ul>
       </section>
-      <button
-        type="button"
-        disabled
-        title="Fitur ekspor belum tersedia"
-        className={`${panel} flex min-h-[36px] w-full items-center justify-center gap-2 px-3 text-[11px] font-semibold text-slate-700 disabled:cursor-not-allowed`}
-      >
-        <Download size={15} /> Unduh Laporan Operasional (PDF / XLSX)
-      </button>
     </>
   );
 }
@@ -453,6 +447,7 @@ function DriverList() {
   const [drivers, setDrivers] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const showLoading = useMinimumLoading(drivers === null && !error);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("Semua Status");
 
@@ -476,11 +471,10 @@ function DriverList() {
         </button>
       </main>
     );
-  if (!drivers) return <DatabaseLoading message="Memuat data driver..." />;
   return (
     <main
-      className="@container flex min-h-screen min-w-0 flex-col gap-[18px] bg-[#f8fafc] px-4 pt-[88px] pb-[25px] text-slate-900
-      [--color-blue-600:#2863ef] min-[721px]:px-[34px] min-[721px]:pt-[98px] min-[721px]:pb-9"
+      className="@container flex min-w-0 flex-col gap-[18px] bg-[#f8fafc] px-4 pt-[88px] text-slate-900
+      [--color-blue-600:#2863ef] min-[721px]:px-[34px] min-[721px]:pt-[98px]"
     >
       <header className="flex flex-col items-start gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
         <div className="min-w-0 flex-1">
@@ -503,6 +497,7 @@ function DriverList() {
           <Plus size={15} /> Tambah Sopir Baru
         </button>
       </header>
+      {showLoading && <DatabaseLoading message="Memuat data driver..." />}
       <DriverStats />
       <DriverToolbar
         search={search}
@@ -510,7 +505,7 @@ function DriverList() {
         status={status}
         setStatus={setStatus}
       />
-      <DriverContent search={search} status={status} drivers={drivers} />
+      {drivers && <DriverContent search={search} status={status} drivers={drivers} />}
     </main>
   );
 }

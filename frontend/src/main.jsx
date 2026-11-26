@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import App from "./App.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
-import AdminDashboardPage from "./pages/admin/AdminDashboardPage.jsx";
+import AdminDashboardPage from "./pages/admin/ringkasan/Index.jsx";
 import FleetManagementPage from "./pages/admin/cars/Index.jsx";
 import FleetFormPage from "./pages/admin/cars/form.jsx";
 import OrderManagementPage from "./pages/admin/orders/Index.jsx";

@@ -7,7 +7,6 @@ import {
   getDoc,
   runTransaction,
   serverTimestamp,
-  updateDoc,
   writeBatch,
 } from "firebase/firestore";
 import {
@@ -108,9 +107,12 @@ async function updateDriver(id, changes) {
   const patch = { ...changes };
   if (patch.photo instanceof File) patch.photo = await uploadPhoto(patch.photo);
   if (Object.keys(patch).length)
-    await updateDoc(doc(db, "drivers", id), {
-      ...patch,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async transaction => {
+      const ref = doc(db, "drivers", id);
+      const snapshot = await transaction.get(ref);
+      if (snapshot.data()?.assignmentOrderId && patch.status)
+        throw new Error("Status driver ini mengikuti pesanan.");
+      transaction.update(ref, { ...patch, updatedAt: serverTimestamp() });
     });
 }
 
@@ -122,6 +124,7 @@ async function removeDriver(id, reason) {
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(driverRef);
     if (!snapshot.exists()) throw new Error("Driver sudah dihapus.");
+    if (snapshot.data().assignmentOrderId) throw new Error("Selesaikan pesanan driver sebelum menghapusnya.");
     for (const kind of documentKinds) {
       const count = snapshot.data()[kind]?.chunks || 0;
       for (let i = 0; i < count; i++)
@@ -592,22 +595,61 @@ function useFileUrl(file) {
       : "";
 }
 
-function DocumentCard({ driverId, kind, file, label, icon: Icon }) {
+function DocumentPreview({ driverId, kind, file, label, onClose }) {
+  const dialogRef = useRef(null);
   const [blob, setBlob] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const url = useFileUrl(blob || file);
-  async function preview() {
-    setLoading(true);
-    setError("");
-    try {
-      setBlob(await readDriverFile(driverId, kind, file));
-    } catch (failure) {
-      setError(`Berkas gagal dimuat. ${failure.message}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const isPdf = (blob || file)?.type === "application/pdf" ||
+    /\.pdf(?:$|[?#])/i.test(url) || /\.pdf$/i.test(file?.name || "");
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  useEffect(() => {
+    if (!file?.chunks || file.url) return;
+    let active = true;
+    readDriverFile(driverId, kind, file)
+      .then(result => { if (active) setBlob(result); })
+      .catch(failure => { if (active) setError(`Berkas gagal dimuat. ${failure.message}`); });
+    return () => { active = false; };
+  }, [driverId, kind, file]);
+
+  return (
+    <dialog ref={dialogRef} aria-labelledby={`preview-title-${kind}`}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[92vw] max-w-3xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-slate-950/60">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <h2 id={`preview-title-${kind}`} className="text-sm font-bold">Pratinjau {label}</h2>
+        <button type="button" onClick={onClose} aria-label="Tutup pratinjau"
+          className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-600 hover:bg-slate-100">
+          <X size={18} />
+        </button>
+      </div>
+      <div className="grid min-h-32 place-items-center bg-slate-50 p-3">
+        {error ? <p role="alert" className="text-xs text-red-600">{error}</p>
+          : !url ? <p role="status" className="text-xs text-slate-500">Memuat berkas...</p>
+          : isPdf ? (
+            <object data={url} type="application/pdf" aria-label={`Pratinjau PDF ${label}`} className="h-[68dvh] w-full">
+              Pratinjau PDF tidak tersedia di browser ini.
+            </object>
+          ) : (
+            <img src={url} alt={`Pratinjau ${label}`} className="max-h-[68dvh] max-w-full object-contain"
+              onError={() => setError("Gambar gagal dimuat.")} />
+          )}
+      </div>
+    </dialog>
+  );
+}
+
+function DocumentCard({ driverId, kind, file, label, icon: Icon }) {
+  const [showPreview, setShowPreview] = useState(false);
+  const url = typeof file === "string" ? file : file?.url;
+  const available = url?.startsWith("https://") || file?.chunks || (file instanceof Blob && file.size > 0);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <span className="grid size-9 place-items-center rounded-lg bg-blue-100 text-blue-600">
@@ -625,50 +667,13 @@ function DocumentCard({ driverId, kind, file, label, icon: Icon }) {
               : "Berkas belum tersedia"}
         </span>
       </div>
-      {url ? (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Lihat berkas ${label}`}
-          className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-blue-600"
-        >
-          Lihat Berkas
-        </a>
-      ) : (
-        <button
-          type="button"
-          disabled={!file?.chunks || loading}
-          onClick={preview}
-          className="rounded-md border border-slate-200 px-2 py-1.5 text-[10px] text-blue-600 disabled:text-slate-400"
-        >
-          {loading ? "Memuat..." : "Pratinjau Berkas"}
-        </button>
-      )}
-      {blob && url && (
-        <div className="w-full">
-          {blob.type === "application/pdf" ? (
-            <object
-              data={url}
-              type="application/pdf"
-              className="h-64 w-full rounded-md"
-              aria-label={label}
-            >
-              Gunakan Lihat Berkas untuk membuka PDF.
-            </object>
-          ) : (
-            <img
-              src={url}
-              alt={`Pratinjau ${label}`}
-              className="max-h-64 w-full object-contain"
-            />
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="w-full text-xs text-red-600">
-          {error}
-        </p>
+      <button type="button" disabled={!available} onClick={() => setShowPreview(true)}
+        aria-label={`Lihat berkas ${label}`} aria-haspopup="dialog"
+        className="cursor-pointer rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-blue-600 disabled:cursor-not-allowed disabled:text-slate-400">
+        Lihat Berkas
+      </button>
+      {showPreview && (
+        <DocumentPreview driverId={driverId} kind={kind} file={file} label={label} onClose={() => setShowPreview(false)} />
       )}
     </div>
   );
@@ -821,6 +826,7 @@ function EditForm({ driver: initialDriver }) {
                       <input
                         className="sr-only"
                         type="radio"
+                        disabled={Boolean(driver.assignmentOrderId)}
                         name="status"
                         value={key}
                         checked={status === key}
