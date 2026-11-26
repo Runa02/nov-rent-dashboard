@@ -17,11 +17,16 @@ const modules = {
   orders: {
     label: "Pesanan", icon: ClipboardList,
     read(snap) {
-      const row = normalizeOrder(snap);
       const data = snap.data();
-      const created = data.createdAt || data.createdDate || data.orderDate;
+      const row = normalizeOrder(snap);
+      const created = data.created_at;
       return {
-        id: snap.id, customer: row[1], car: row[3], period: row[5], payment: displayLabel(row[9]), service: displayLabel(row[10]),
+        id: snap.id,
+        customer: row.customer,
+        car: row.vehicle,
+        period: row.period,
+        payment: displayLabel(row.paymentStatus),
+        service: displayLabel(row.service),
         created: created?.toMillis?.() ?? (Date.parse(created) || 0),
       };
     },

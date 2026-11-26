@@ -32,9 +32,7 @@ import { db } from "../../../config/firebase.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
-import DatabaseLoading, {
-  useMinimumLoading,
-} from "../components/DatabaseLoading.jsx";
+import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 
 const rupiah = (value) =>
   new Intl.NumberFormat("id-ID", {
@@ -63,39 +61,16 @@ const initials = (name) =>
     .join("")
     .toUpperCase();
 
-function needsDriver(order) {
-  const service = String(order.serviceType || order.rentalType || order.service || "")
-    .toLowerCase().replace(/[_-]/g, " ");
-  if (/lepas kunci|self drive|tanpa|without/.test(service)) return false;
-  return order.withDriver === true || /driver|sopir|supir/.test(service)
-    || Number(order.driverFee ?? order.driverPrice) > 0;
-}
-
-
-function normalizeBooking(id, data) {
+function normalizeBooking(id, data, carRecord = {}) {
   const customer = data.customer || data.user || {};
-  const vehicle = data.vehicle || data.car || {};
-  const start = data.startDate || data.pickupDate || data.rentalStart;
-  const end = data.endDate || data.returnDate || data.rentalEnd;
+  const vehicle = { ...carRecord, ...(data.vehicle || data.car || {}) };
+  const start = data.startDate;
+  const end = data.endDate;
   const startText = dateText(start);
   const endText = dateText(end);
-  const customerName =
-    data.customerName ||
-    data.userName ||
-    customer.name ||
-    data.name ||
-    "Pelanggan";
-  const total = Number(
-    data.grandTotal ??
-      data.totalAmount ??
-      data.totalPrice ??
-      data.amount ??
-      data.price ??
-      0,
-  );
-  const insuranceAmount = Number(
-    data.insuranceFee ?? data.insuranceAmount ?? data.insurance ?? 0,
-  );
+  const customerName = data.customerName || data.userName || customer.name || data.name || "Pelanggan";
+  const total = Number(data.grandTotal ?? data.totalAmount ?? data.totalPrice ?? data.amount ?? data.price ?? 0);
+  const insuranceAmount = Number(data.insuranceFee ?? data.insuranceAmount ?? data.insurance ?? 0);
   const driverFee = Number(data.driverFee ?? data.driverPrice ?? 0);
   const deliveryFee = Number(data.deliveryFee ?? data.deliveryPrice ?? 0);
   const baseAmount = Number(
@@ -108,78 +83,33 @@ function normalizeBooking(id, data) {
   );
 
   return {
-    id: data.orderId || data.bookingId || data.id || `#${id}`,
+    id: data.orderNumber || `#${id}`,
     ref: id,
     customer: customerName,
-    email:
-      data.customerEmail ||
-      data.userEmail ||
-      customer.email ||
-      data.email ||
-      "-",
-    phone:
-      data.customerPhone ||
-      data.userPhone ||
-      customer.phone ||
-      data.phone ||
-      "-",
-    car:
-      data.vehicleName ||
-      data.carName ||
-      vehicle.name ||
-      data.vehicleType ||
-      "Kendaraan",
-    plate: data.plateNumber || data.plate || vehicle.plateNumber || "-",
-    period:
-      data.period ||
-      (startText !== "-" || endText !== "-"
-        ? `${startText} - ${endText}`
-        : "-"),
+    email: data.customerEmail || data.userEmail || customer.email || data.email || "-",
+    phone: data.customerPhone || data.userPhone || customer.phone || data.phone || "-",
+    car: data.vehicleName || vehicle.name || [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "Kendaraan",
+    plate: data.plateNumber || vehicle.plateNumber || vehicle.plate || "-",
+    period: data.period || (startText !== "-" || endText !== "-" ? `${startText} - ${endText}` : "-"),
     total,
-    status:
-      data.orderStatus ||
-      data.statusOrder ||
-      data.status ||
-      "Menunggu Konfirmasi",
-    paymentStatus:
-      data.paymentStatus ||
-      data.statusPayment ||
-      data.payment_status ||
-      data.status ||
-      "Menunggu Pembayaran",
-    payment:
-      data.paymentMethod || data.methodPayment || data.payment_type || "-",
-    service:
-      data.serviceType || data.rentalType || data.service || "Lepas Kunci",
-    serviceNote:
-      data.serviceNote || data.deliveryMethod || data.pickupLocation || "-",
+    status: data.orderStatus || data.statusOrder || data.status || "Menunggu Konfirmasi",
+    paymentStatus: data.paymentStatus || data.statusPayment || data.payment_status || "Menunggu Pembayaran",
+    payment: data.paymentMethod || data.methodPayment || data.payment_type || "-",
+    service: data.serviceType || data.rentalType || data.service || "Lepas Kunci",
+    serviceNote: data.serviceNote || data.deliveryMethod || data.pickupLocation || "-",
     vehicleYear: data.vehicleYear || vehicle.year || "-",
     baseAmount,
     insuranceAmount,
     driverFee,
     deliveryFee,
-    created: dateText(data.createdAt || data.createdDate || data.orderDate),
-    uploaded: dateText(
-      data.paymentUploadedAt || data.proofUploadedAt || data.updatedAt,
-    ),
-    receipt:
-      data.paymentProofUrl ||
-      data.paymentReceiptUrl ||
-      data.proofUrl ||
-      data.transferProofUrl ||
-      "",
+    created: dateText(data.created_at),
+    uploaded: dateText(data.paymentUploadedAt || data.proofUploadedAt || data.updatedAt),
+    receipt: data.paymentProofUrl || data.paymentReceiptUrl || data.proofUrl || data.transferProofUrl || "",
     bank: data.bankName || data.paymentBank || "-",
-    account:
-      data.destinationAccount || data.bankAccount || data.virtualAccount || "-",
-    reference:
-      data.paymentReference ||
-      data.transactionId ||
-      data.referenceNumber ||
-      "-",
+    account: data.destinationAccount || data.bankAccount || data.virtualAccount || "-",
+    reference: data.paymentReference || data.transactionId || data.referenceNumber || "-",
     sender: data.senderName || customerName,
-    transferDate: dateText(
-      data.paymentUploadedAt || data.paidAt || data.paymentDate,
-    ),
+    transferDate: dateText(data.paymentUploadedAt || data.paidAt || data.paymentDate),
     raw: data,
   };
 }
@@ -201,14 +131,9 @@ function normalizeUserProfile(data, booking) {
     email: user.email || data.customerEmail || data.userEmail || booking.email,
     phone: user.phone || data.customerPhone || data.userPhone || booking.phone,
     role: user.role || data.role || "customer",
-    verificationStatus:
-      user.verificationStatus ||
-      data.verificationStatus ||
-      "Belum diverifikasi",
+    verificationStatus: user.verificationStatus || data.verificationStatus || "Belum diverifikasi",
     createdAt: dateText(user.createdAt || data.userCreatedAt),
-    verificationSubmittedAt: dateText(
-      user.verificationSubmittedAt || data.verificationSubmittedAt,
-    ),
+    verificationSubmittedAt: dateText(user.verificationSubmittedAt || data.verificationSubmittedAt),
     rejectionReason: user.rejectionReason || data.rejectionReason || "",
     documents,
   };
@@ -217,23 +142,14 @@ function normalizeUserProfile(data, booking) {
 async function fetchUserProfile(orderData, booking) {
   const nestedUser = orderData.user || orderData.customer || {};
   const userId =
-    orderData.userId ||
-    orderData.uid ||
-    orderData.customerId ||
-    orderData.userUid ||
-    nestedUser.id ||
-    nestedUser.uid;
+    orderData.userId || orderData.uid || orderData.customerId || orderData.userUid || nestedUser.id || nestedUser.uid;
 
   if (userId) {
     const userSnapshot = await getDoc(doc(db, "users", String(userId)));
     if (userSnapshot.exists()) return userSnapshot.data();
   }
 
-  const email =
-    orderData.customerEmail ||
-    orderData.userEmail ||
-    nestedUser.email ||
-    booking.email;
+  const email = orderData.customerEmail || orderData.userEmail || nestedUser.email || booking.email;
   if (!email || email === "-") return null;
 
   const userQuery = query(collection(db, "users"), where("email", "==", email));
@@ -280,6 +196,7 @@ export default function OrderConfirmationPage() {
   const [loading, setLoading] = useState(true);
   const [paymentLoading, setPaymentLoading] = useState(true);
   const [paymentData, setPaymentData] = useState(null);
+  const [paymentId, setPaymentId] = useState(null);
   const [userRecord, setUserRecord] = useState(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -314,6 +231,15 @@ export default function OrderConfirmationPage() {
               console.error("Gagal memuat profil pengguna:", error);
               setUserRecord(null);
             });
+          if (data.carId) {
+            getDoc(doc(db, "cars", String(data.carId)))
+              .then((carSnapshot) => {
+                if (carSnapshot.exists()) {
+                  setBooking(normalizeBooking(snapshot.id, data, carSnapshot.data()));
+                }
+              })
+              .catch((error) => console.error("Gagal memuat kendaraan:", error));
+          }
           setLoadError("");
         }
         setLoading(false);
@@ -321,20 +247,17 @@ export default function OrderConfirmationPage() {
       (error) => {
         console.error("Gagal memuat detail pesanan:", error);
         setBooking(null);
-        setLoadError(
-          "Detail pesanan gagal dimuat. Periksa permission Firestore.",
-        );
+        setLoadError("Detail pesanan gagal dimuat. Periksa permission Firestore.");
         setLoading(false);
       },
     );
-    const paymentQuery = query(
-      collection(db, "payments"),
-      where("orderId", "==", id),
-    );
+    const paymentQuery = query(collection(db, "payments"), where("orderId", "==", id));
     const unsubscribePayment = onSnapshot(
       paymentQuery,
       (snapshot) => {
-        setPaymentData(snapshot.docs[0]?.data() || null);
+        const paymentSnapshot = snapshot.docs[0];
+        setPaymentId(paymentSnapshot?.id || null);
+        setPaymentData(paymentSnapshot?.data() || null);
         setPaymentLoading(false);
       },
       (error) => {
@@ -367,27 +290,15 @@ export default function OrderConfirmationPage() {
   const paymentBank = paymentData?.bankName || booking?.bank || "-";
   const paymentAccount = paymentData?.accountNumber || booking?.account || "-";
   const paymentSender = paymentData?.accountHolder || booking?.sender || "-";
-  const paymentReference =
-    paymentData?.referenceNumber ||
-    paymentData?.transactionId ||
-    booking?.reference ||
-    "-";
+  const paymentReference = paymentData?.referenceNumber || paymentData?.transactionId || booking?.reference || "-";
   const paymentMethod = paymentData?.method || booking?.payment || "-";
   const paymentProof = paymentData?.proofImageUrl || booking?.receipt || "";
   const paymentDate = dateText(paymentData?.createdAt || booking?.transferDate);
-  const paymentStatus = String(
-    paymentData?.status || booking?.paymentStatus || "pending",
-  )
+  const paymentStatus = String(paymentData?.status || booking?.paymentStatus || "pending")
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const availableDocuments = userProfile?.documents.filter(
-    (document) => document.url,
-  ).length;
-  const userIsVerified = [
-    "verified",
-    "terverifikasi",
-    "sudah diverifikasi",
-  ].includes(
+  const availableDocuments = userProfile?.documents.filter((document) => document.url).length;
+  const userIsVerified = ["verified", "terverifikasi", "sudah diverifikasi"].includes(
     String(userProfile?.verificationStatus || "")
       .trim()
       .toLowerCase(),
@@ -397,7 +308,7 @@ export default function OrderConfirmationPage() {
     if (!id) return;
     try {
       const ref = doc(db, "orders", id);
-      const saved = await runTransaction(db, async transaction => {
+      const saved = await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(ref);
         if (!snapshot.exists()) throw new Error("Pesanan sudah dihapus.");
         const order = snapshot.data();
@@ -426,6 +337,20 @@ export default function OrderConfirmationPage() {
     }
   };
 
+  const updatePaymentStatus = async (status) => {
+    if (!paymentId) return true;
+    try {
+      await updateDoc(doc(db, "payments", paymentId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    } catch (error) {
+      console.error("Gagal memperbarui status pembayaran:", error);
+      return false;
+    }
+  };
+
   const submitReject = async (event) => {
     event.preventDefault();
     if (!reason.trim()) return;
@@ -436,6 +361,7 @@ export default function OrderConfirmationPage() {
       rejectionReason: reason.trim(),
     });
     if (!saved) return;
+    await updatePaymentStatus("rejected");
     setRejectOpen(false);
     setReason("");
     window.alert("Pesanan ditolak dan alasan berhasil disimpan.");
@@ -443,9 +369,7 @@ export default function OrderConfirmationPage() {
 
   const confirmOrder = async () => {
     const missingDocuments =
-      userProfile?.documents
-        .filter((document) => !document.url)
-        .map((document) => document.label) || [];
+      userProfile?.documents.filter((document) => !document.url).map((document) => document.label) || [];
 
     if (!userIsVerified || missingDocuments.length > 0) {
       const reasons = [];
@@ -466,7 +390,7 @@ export default function OrderConfirmationPage() {
       statusPayment: "Sudah Dibayar",
       orderStatus: "Dikonfirmasi",
     });
-    if (saved) setConfirmed(true);
+    if (saved && (await updatePaymentStatus("paid"))) setConfirmed(true);
   };
 
   if (showLoading) {
@@ -500,8 +424,7 @@ export default function OrderConfirmationPage() {
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-400">
-                Periksa bukti transfer pelanggan dan lakukan verifikasi
-                pembayaran secara akurat.
+                Periksa bukti transfer pelanggan dan lakukan verifikasi pembayaran secara akurat.
               </p>
             </div>
             <span className="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600 sm:block">
@@ -563,12 +486,9 @@ export default function OrderConfirmationPage() {
                   <div className="rounded-lg text-sm border border-slate-200 bg-white p-4">
                     <div className="mb-3 flex items-center justify-between border-b pb-3">
                       <span className="font-bold text-blue-700">
-                        {paymentBank}{" "}
-                        <small className="text-[8px]">Transfer</small>
+                        {paymentBank} <small className="text-[8px]">Transfer</small>
                       </span>
-                      <span className="text-[8px] text-slate-400">
-                        {paymentDate}
-                      </span>
+                      <span className="text-[8px] text-slate-400">{paymentDate}</span>
                     </div>
                     <div className="space-y-2 text-slate-500">
                       <div className="flex justify-between">
@@ -577,9 +497,7 @@ export default function OrderConfirmationPage() {
                       </div>
                       <div className="flex justify-between">
                         <span>Jenis Transaksi</span>
-                        <b className="text-slate-700">
-                          Transfer ke {paymentMethod}
-                        </b>
+                        <b className="text-slate-700">Transfer ke {paymentMethod}</b>
                       </div>
                       <div className="flex justify-between">
                         <span>Pengirim</span>
@@ -607,57 +525,36 @@ export default function OrderConfirmationPage() {
               <Card title="Informasi Verifikasi Transfer" icon={ClipboardCheck}>
                 <div className="text-sm">
                   <p className="mb-3 text-slate-400">
-                    Bandingkan data slip pelanggan dengan mutasi rekening masuk
-                    NOV Rent.
+                    Bandingkan data slip pelanggan dengan mutasi rekening masuk NOV Rent.
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
-                      <span className="block text-slate-400">
-                        METODE PEMBAYARAN
-                      </span>
-                      <b className="mt-1 block text-indigo-700">
-                        {paymentMethod}
-                      </b>
+                      <span className="block text-slate-400">METODE PEMBAYARAN</span>
+                      <b className="mt-1 block text-indigo-700">{paymentMethod}</b>
                     </div>
                     <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
-                      <span className="block text-slate-400">
-                        REKENING TUJUAN PERUSAHAAN
-                      </span>
-                      <b className="mt-1 block text-indigo-700">
-                        {paymentAccount}
-                      </b>
+                      <span className="block text-slate-400">REKENING TUJUAN PERUSAHAAN</span>
+                      <b className="mt-1 block text-indigo-700">{paymentAccount}</b>
                     </div>
                     <div className="rounded-lg bg-slate-50 p-3">
-                      <span className="block text-slate-400">
-                        NOMINAL TAGIHAN RESMI
-                      </span>
-                      <b className="mt-1 block text-slate-800">
-                        {rupiah(invoiceAmount)}
-                      </b>
+                      <span className="block text-slate-400">NOMINAL TAGIHAN RESMI</span>
+                      <b className="mt-1 block text-slate-800">{rupiah(invoiceAmount)}</b>
                     </div>
                     <div className="rounded-lg bg-emerald-50 p-3">
-                      <span className="block text-slate-400">
-                        NOMINAL TRANSFER PELANGGAN
-                      </span>
+                      <span className="block text-slate-400">NOMINAL TRANSFER PELANGGAN</span>
                       <b className="mt-1 block text-emerald-700">
                         {rupiah(paymentAmount)}{" "}
-                        <span className="ml-1 rounded bg-emerald-500 px-1 text-[7px] text-white">
-                          Cocok 100%
-                        </span>
+                        <span className="ml-1 rounded bg-emerald-500 px-1 text-[7px] text-white">Cocok 100%</span>
                       </b>
                     </div>
                   </div>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <div>
-                      <span className="block text-slate-400">
-                        NAMA REKENING PENGIRIM
-                      </span>
+                      <span className="block text-slate-400">NAMA REKENING PENGIRIM</span>
                       <b>{paymentSender}</b>
                     </div>
                     <div>
-                      <span className="block text-slate-400">
-                        TANGGAL / WAKTU TRANSFER
-                      </span>
+                      <span className="block text-slate-400">TANGGAL / WAKTU TRANSFER</span>
                       <b>{paymentDate}</b>
                     </div>
                   </div>
@@ -666,8 +563,7 @@ export default function OrderConfirmationPage() {
                     <span>
                       <b>Perhatian Prosedur Admin:</b>
                       <br />
-                      Pastikan nominal pembayaran dan nomor rekening tujuan
-                      sesuai dengan invoice.
+                      Pastikan nominal pembayaran dan nomor rekening tujuan sesuai dengan invoice.
                     </span>
                   </div>
                 </div>
@@ -690,11 +586,11 @@ export default function OrderConfirmationPage() {
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <div>
-                      <span className="block text-slate-400">
-                        Layanan / Lokasi
-                      </span>
+                      <span className="block text-slate-400">Layanan / Lokasi</span>
                       <b>{booking.serviceNote}</b>
-                      {needsDriver(booking.raw) && <p>Sopir: {booking.raw.driverName || "Menunggu sopir siap jalan"}</p>}
+                      {needsDriver(booking.raw) && (
+                        <p>Sopir: {booking.raw.driverName || "Menunggu sopir siap jalan"}</p>
+                      )}
                     </div>
                     <div>
                       <span className="block text-slate-400">Periode Sewa</span>
@@ -744,9 +640,7 @@ export default function OrderConfirmationPage() {
                     {initials(userProfile.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <b className="block truncate text-[13px] text-slate-800">
-                      {userProfile.name}
-                    </b>
+                    <b className="block truncate text-[13px] text-slate-800">{userProfile.name}</b>
                     <span className="block truncate text-slate-500">
                       {userProfile.email} • {userProfile.phone}
                     </span>
@@ -760,16 +654,13 @@ export default function OrderConfirmationPage() {
                 <div className="mt-3 rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-3">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div>
-                      <b className="block text-emerald-900">
-                        Dokumen Verifikasi Pengguna
-                      </b>
+                      <b className="block text-emerald-900">Dokumen Verifikasi Pengguna</b>
                       <span className="text-[10px] text-emerald-700/70">
                         Dokumen identitas yang diunggah pelanggan
                       </span>
                     </div>
                     <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">
-                      {availableDocuments} / {userProfile.documents.length}{" "}
-                      tersedia
+                      {availableDocuments} / {userProfile.documents.length} tersedia
                     </span>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-3">
@@ -783,9 +674,7 @@ export default function OrderConfirmationPage() {
                           className={`mx-auto mb-2 ${document.url ? "text-emerald-600" : "text-slate-400"}`}
                         />
                         <b className="block text-slate-700">{document.label}</b>
-                        <span
-                          className={`mt-1 block ${document.url ? "text-emerald-600" : "text-slate-400"}`}
-                        >
+                        <span className={`mt-1 block ${document.url ? "text-emerald-600" : "text-slate-400"}`}>
                           {document.status}
                         </span>
                         {document.url && (
@@ -822,8 +711,7 @@ export default function OrderConfirmationPage() {
                   disabled={confirmed}
                   className="mb-2 flex items-center justify-center gap-1 rounded-md bg-emerald-600 py-2.5 px-2.5 font-bold text-white hover:bg-emerald-700 disabled:bg-emerald-300"
                 >
-                  <CheckCircle2 size={13} />{" "}
-                  {confirmed ? "Pesanan Dikonfirmasi" : "Konfirmasi Pesanan"}
+                  <CheckCircle2 size={13} /> {confirmed ? "Pesanan Dikonfirmasi" : "Konfirmasi Pesanan"}
                 </button>
               </div>
             </div>
@@ -836,13 +724,8 @@ export default function OrderConfirmationPage() {
               >
                 <div className="mb-4 flex items-start justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-slate-800">
-                      Tolak Bukti Transfer
-                    </h2>
-                    <p className="mt-1 text-slate-400">
-                      Berikan alasan agar pelanggan dapat memperbaiki
-                      pembayaran.
-                    </p>
+                    <h2 className="text-base font-bold text-slate-800">Tolak Bukti Transfer</h2>
+                    <p className="mt-1 text-slate-400">Berikan alasan agar pelanggan dapat memperbaiki pembayaran.</p>
                   </div>
                   <button
                     type="button"
@@ -884,11 +767,7 @@ export default function OrderConfirmationPage() {
           <ConfirmDialog
             open={validationDialogOpen}
             title="Data pengguna belum lengkap"
-            message={
-              "Konfirmasi pesanan tidak dapat dilanjutkan karena " +
-              validationMessage +
-              "."
-            }
+            message={"Konfirmasi pesanan tidak dapat dilanjutkan karena " + validationMessage + "."}
             confirmLabel="Mengerti"
             cancelLabel="Tutup"
             onConfirm={() => setValidationDialogOpen(false)}

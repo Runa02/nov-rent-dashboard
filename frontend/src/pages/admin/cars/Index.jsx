@@ -32,7 +32,6 @@ import AdminTopbar from "../components/AdminTopbar.jsx";
 const statusTone = {
   Tersedia: "available",
   Disewa: "rented",
-  Servis: "service",
 };
 
 export function carStatus(data) {
@@ -236,7 +235,6 @@ export default function FleetManagementPage() {
                 <option>Semua Status</option>
                 <option>Tersedia</option>
                 <option>Disewa</option>
-                <option>Servis</option>
               </select>
               <ChevronDown size={14} />
             </label>
