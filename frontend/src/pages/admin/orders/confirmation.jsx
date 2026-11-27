@@ -61,6 +61,20 @@ const initials = (name) =>
     .join("")
     .toUpperCase();
 
+const needsDriver = (order = {}) => {
+  const service = String(order.serviceType || order.rentalType || order.service || "").toLowerCase();
+  const driverFlag = order.needsDriver ?? order.withDriver ?? order.isWithDriver;
+  const driverFee = Number(order.driverFee ?? order.driverPrice ?? 0);
+
+  return (
+    driverFlag === true ||
+    ["true", "1", "yes", "ya"].includes(String(driverFlag).toLowerCase()) ||
+    service.includes("sopir") ||
+    service.includes("driver") ||
+    driverFee > 0
+  );
+};
+
 function normalizeBooking(id, data, carRecord = {}) {
   const customer = data.customer || data.user || {};
   const vehicle = { ...carRecord, ...(data.vehicle || data.car || {}) };
