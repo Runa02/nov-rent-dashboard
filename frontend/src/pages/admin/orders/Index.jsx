@@ -251,7 +251,7 @@ export default function OrderManagementPage() {
                 placeholder="Cari nama pelanggan, kendaraan, atau ID pesanan..."
               />
             </label>
-            {[[status, setStatus, ["Semua Status Sewa", "Menunggu Verifikasi", "Dikonfirmasi", "Dibatalkan"]]].map(
+            {[[status, setStatus, ["Semua Status Sewa", "Menunggu Verifikasi", "Aktif", "Ditolak"]]].map(
               ([value, setter, options]) => (
                 <label key={value} className="relative min-w-[140px] flex-1">
                   <select

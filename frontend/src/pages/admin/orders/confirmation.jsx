@@ -107,7 +107,7 @@ function normalizeBooking(id, data, carRecord = {}) {
     plate: data.plateNumber || vehicle.plateNumber || vehicle.plate || "-",
     period: data.period || (startText !== "-" || endText !== "-" ? `${startText} - ${endText}` : "-"),
     total,
-    status: data.orderStatus || data.statusOrder || data.status || "Menunggu Konfirmasi",
+    status: data.orderStatus || data.statusOrder || data.status || "Menunggu Verifikasi",
     paymentStatus: data.paymentStatus || data.statusPayment || data.payment_status || "Menunggu Pembayaran",
     payment: data.paymentMethod || data.methodPayment || data.payment_type || "-",
     service: data.serviceType || data.rentalType || data.service || "Lepas Kunci",
@@ -328,7 +328,7 @@ export default function OrderConfirmationPage() {
         if (!snapshot.exists()) throw new Error("Pesanan sudah dihapus.");
         const order = snapshot.data();
         const patch = { ...updates, updatedAt: serverTimestamp() };
-        if (updates.orderStatus === "Dikonfirmasi" && needsDriver(order)) {
+        if (updates.orderStatus === "Aktif" && needsDriver(order)) {
           if (!order.driverId) {
             // Older orders may predate the dispatch trigger. Request assignment on first confirmation.
             if (!order.dispatchState) transaction.update(ref, { dispatchRequestedAt: serverTimestamp() });
@@ -403,7 +403,7 @@ export default function OrderConfirmationPage() {
     const saved = await updateOrderStatus({
       paymentStatus: "Sudah Dibayar",
       statusPayment: "Sudah Dibayar",
-      orderStatus: "Dikonfirmasi",
+      orderStatus: "Aktif",
     });
     if (saved && (await updatePaymentStatus("paid"))) setConfirmed(true);
   };
@@ -435,7 +435,7 @@ export default function OrderConfirmationPage() {
                   Konfirmasi Pembayaran
                 </h1>
                 <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">
-                  ● Menunggu Konfirmasi
+                  ● Menunggu Verifikasi
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-400">
