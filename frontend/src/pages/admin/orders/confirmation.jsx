@@ -24,6 +24,7 @@ import {
   query,
   serverTimestamp,
   runTransaction,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
