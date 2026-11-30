@@ -12,7 +12,6 @@ import {
   LogOut,
   MessageSquare,
   MapPin,
-  Settings,
   Users,
   X,
   Car,
@@ -131,11 +130,6 @@ export default function AdminSidebar({ open, setOpen }) {
       </nav>
 
       <div className="admin-sidebar-bottom">
-        <button onClick={() => handleNavigate("/admin/pengaturan")}>
-          <Settings size={15} />
-          Pengaturan Sistem
-        </button>
-
         <button className="logout">
           <LogOut size={15} />
           Keluar / Logout

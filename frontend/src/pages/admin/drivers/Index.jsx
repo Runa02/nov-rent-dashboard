@@ -473,7 +473,7 @@ function DriverList() {
     );
   return (
     <main
-      className="@container flex min-w-0 flex-col gap-[18px] bg-[#f8fafc] px-4 pt-[88px] text-slate-900
+      className="@container flex min-w-0 flex-col gap-[18px] bg-[#f8fafc] px-4 pt-[88px] pb-3 text-slate-900
       [--color-blue-600:#2863ef] min-[721px]:px-[34px] min-[721px]:pt-[98px]"
     >
       <header className="flex flex-col items-start gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
