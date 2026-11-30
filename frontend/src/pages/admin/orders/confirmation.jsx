@@ -342,7 +342,7 @@ export default function OrderConfirmationPage() {
         transaction.update(ref, patch);
         return true;
       });
-      if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
+      // if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
       return saved;
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
