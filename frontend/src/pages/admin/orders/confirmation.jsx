@@ -24,6 +24,7 @@ import {
   query,
   serverTimestamp,
   runTransaction,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
@@ -333,16 +334,16 @@ export default function OrderConfirmationPage() {
             if (!order.dispatchState) transaction.update(ref, { dispatchRequestedAt: serverTimestamp() });
             return false;
           }
-          const driver = await transaction.get(doc(db, "drivers", order.driverId));
-          if (driver.data()?.assignmentOrderId !== id)
-            throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
+          // const driver = await transaction.get(doc(db, "drivers", order.driverId));
+          // // if (driver.data()?.assignmentOrderId !== id)
+          // //   throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
           if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
             patch.customerPhone = userProfile.phone;
         }
         transaction.update(ref, patch);
         return true;
       });
-      if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
+      // if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
       return saved;
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
