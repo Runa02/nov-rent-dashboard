@@ -11,12 +11,14 @@ import ManajemenDriver from "./pages/admin/drivers/Index.jsx";
 import DriverFormPage from "./pages/admin/drivers/form.jsx";
 import NotificationLayout from "./pages/admin/notifikasi/feed.jsx";
 import Notifikasi from "./pages/admin/notifikasi/Index.jsx";
+import { ToastProvider } from "./components/Toast.jsx";
 import "./index.css";
 import "./styles.css";
 
 createRoot(document.getElementById("root")).render(
   <BrowserRouter>
-    <Routes>
+    <ToastProvider>
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<NotificationLayout />}>
@@ -42,7 +44,8 @@ createRoot(document.getElementById("root")).render(
       </Route>
 
       <Route path="*" element={<App />} />
-    </Routes>
+      </Routes>
+    </ToastProvider>
   </BrowserRouter>,
 );
 

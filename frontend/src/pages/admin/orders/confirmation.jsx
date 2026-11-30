@@ -34,6 +34,7 @@ import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
+import { useToast } from "../../../components/Toast.jsx";
 
 const rupiah = (value) =>
   new Intl.NumberFormat("id-ID", {
@@ -133,7 +134,6 @@ function normalizeUserProfile(data, booking) {
   const user = data.user || data.customer || {};
   const documents = [
     ["KTP", "ktpUrl"],
-    ["Selfie", "selfieUrl"],
     ["SIM", "simUrl"],
   ].map(([label, field]) => ({
     label,
@@ -161,7 +161,7 @@ async function fetchUserProfile(orderData, booking) {
 
   if (userId) {
     const userSnapshot = await getDoc(doc(db, "users", String(userId)));
-    if (userSnapshot.exists()) return userSnapshot.data();
+    if (userSnapshot.exists()) return { id: userSnapshot.id, ...userSnapshot.data() };
   }
 
   const email = orderData.customerEmail || orderData.userEmail || nestedUser.email || booking.email;
@@ -169,7 +169,8 @@ async function fetchUserProfile(orderData, booking) {
 
   const userQuery = query(collection(db, "users"), where("email", "==", email));
   const userSnapshot = await getDocs(userQuery);
-  return userSnapshot.docs[0]?.data() || null;
+  const userDocument = userSnapshot.docs[0];
+  return userDocument ? { id: userDocument.id, ...userDocument.data() } : null;
 }
 
 function Card({ title, icon: Icon, children, action, hidden = false }) {
@@ -205,6 +206,7 @@ function Card({ title, icon: Icon, children, action, hidden = false }) {
 export default function OrderConfirmationPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { showToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [booking, setBooking] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -213,6 +215,7 @@ export default function OrderConfirmationPage() {
   const [paymentData, setPaymentData] = useState(null);
   const [paymentId, setPaymentId] = useState(null);
   const [userRecord, setUserRecord] = useState(null);
+  const [verificationChoice, setVerificationChoice] = useState("Belum diverifikasi");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [file, setFile] = useState(null);
@@ -241,7 +244,10 @@ export default function OrderConfirmationPage() {
           const normalizedBooking = normalizeBooking(snapshot.id, data);
           setBooking(normalizedBooking);
           fetchUserProfile(data, normalizedBooking)
-            .then(setUserRecord)
+            .then((profile) => {
+              setUserRecord(profile);
+              setVerificationChoice(profile?.verificationStatus || "Belum diverifikasi");
+            })
             .catch((error) => {
               console.error("Gagal memuat profil pengguna:", error);
               setUserRecord(null);
@@ -328,26 +334,17 @@ export default function OrderConfirmationPage() {
         if (!snapshot.exists()) throw new Error("Pesanan sudah dihapus.");
         const order = snapshot.data();
         const patch = { ...updates, updatedAt: serverTimestamp() };
-        if (updates.orderStatus === "Aktif" && needsDriver(order)) {
-          if (!order.driverId) {
-            // Older orders may predate the dispatch trigger. Request assignment on first confirmation.
-            if (!order.dispatchState) transaction.update(ref, { dispatchRequestedAt: serverTimestamp() });
-            return false;
-          }
-          // const driver = await transaction.get(doc(db, "drivers", order.driverId));
-          // // if (driver.data()?.assignmentOrderId !== id)
-          // //   throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
+        if (updates.orderStatus === "Aktif") {
           if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
             patch.customerPhone = userProfile.phone;
         }
         transaction.update(ref, patch);
         return true;
       });
-      // if (!saved) window.alert("Menunggu sopir siap jalan. Konfirmasi kembali setelah nama sopir muncul.");
       return saved;
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
-      window.alert(error.message || "Status pesanan gagal diperbarui di Firestore.");
+      showToast(error.message || "Status pesanan gagal diperbarui di Firestore.", "error");
       return false;
     }
   };
@@ -366,29 +363,78 @@ export default function OrderConfirmationPage() {
     }
   };
 
+  const updateRejectedUser = async (rejectionReason) => {
+    if (!userRecord?.id) return true;
+    try {
+      await updateDoc(doc(db, "users", userRecord.id), {
+        rejectionReason,
+        verificationStatus: "",
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    } catch (error) {
+      console.error("Gagal memperbarui status verifikasi pengguna:", error);
+      return false;
+    }
+  };
+
+  const updateUserVerification = async () => {
+    if (!userRecord?.id) {
+      showToast("Dokumen pengguna tidak ditemukan.", "error");
+      return false;
+    }
+
+    try {
+      await updateDoc(doc(db, "users", userRecord.id), {
+        verificationStatus: verificationChoice === "verified" ? "verified" : "",
+        rejectionReason: "",
+        updatedAt: serverTimestamp(),
+      });
+      setUserRecord((current) => ({
+        ...current,
+        verificationStatus: verificationChoice === "verified" ? "verified" : "",
+        rejectionReason: "",
+      }));
+      return true;
+    } catch (error) {
+      console.error("Gagal menyimpan status verifikasi pengguna:", error);
+      showToast("Status verifikasi pengguna gagal disimpan.", "error");
+      return false;
+    }
+  };
+
   const submitReject = async (event) => {
     event.preventDefault();
-    if (!reason.trim()) return;
+    const rejectionReason = reason.trim();
+    if (!rejectionReason) return;
     const saved = await updateOrderStatus({
       paymentStatus: "Pembayaran Gagal",
       statusPayment: "Pembayaran Gagal",
       orderStatus: "Ditolak",
-      rejectionReason: reason.trim(),
+      rejectionReason,
     });
     if (!saved) return;
+    const userUpdated = await updateRejectedUser(rejectionReason);
     await updatePaymentStatus("rejected");
     setRejectOpen(false);
     setReason("");
-    window.alert("Pesanan ditolak dan alasan berhasil disimpan.");
+    showToast(
+      userUpdated
+        ? "Pesanan ditolak dan alasan berhasil disimpan."
+        : "Pesanan ditolak, tetapi data verifikasi pengguna gagal diperbarui.",
+      userUpdated ? "success" : "warning",
+    );
+    navigate("/admin/orders");
   };
 
   const confirmOrder = async () => {
     const missingDocuments =
       userProfile?.documents.filter((document) => !document.url).map((document) => document.label) || [];
+    const selectedUserIsVerified = verificationChoice === "verified";
 
-    if (!userIsVerified || missingDocuments.length > 0) {
+    if ((!userIsVerified && !selectedUserIsVerified) || missingDocuments.length > 0) {
       const reasons = [];
-      if (!userIsVerified) {
+      if (!userIsVerified && !selectedUserIsVerified) {
         reasons.push("status pengguna belum terverifikasi");
       }
       if (missingDocuments.length > 0) {
@@ -400,12 +446,22 @@ export default function OrderConfirmationPage() {
       return;
     }
 
+    const userUpdated = await updateUserVerification();
+    if (!userUpdated) return;
+
     const saved = await updateOrderStatus({
       paymentStatus: "Sudah Dibayar",
       statusPayment: "Sudah Dibayar",
       orderStatus: "Aktif",
     });
-    if (saved && (await updatePaymentStatus("paid"))) setConfirmed(true);
+    if (!saved) return;
+    if (await updatePaymentStatus("paid")) {
+      setConfirmed(true);
+      showToast("Pesanan berhasil dikonfirmasi.", "success");
+      navigate("/admin/orders");
+    } else {
+      showToast("Pesanan aktif, tetapi status pembayaran gagal diperbarui.", "warning");
+    }
   };
 
   if (showLoading) {
@@ -678,27 +734,29 @@ export default function OrderConfirmationPage() {
                       {availableDocuments} / {userProfile.documents.length} tersedia
                     </span>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2">
                     {userProfile.documents.map((document) => (
                       <div
                         key={document.field}
-                        className={`rounded-xl border p-3 text-center ${document.url ? "border-emerald-100 bg-white" : "border-slate-100 bg-slate-50/70"}`}
+                        className={`flex items-center gap-3 rounded-xl border p-3 ${document.url ? "border-emerald-100 bg-white" : "border-slate-100 bg-slate-50/70"}`}
                       >
                         <FileText
                           size={16}
-                          className={`mx-auto mb-2 ${document.url ? "text-emerald-600" : "text-slate-400"}`}
+                          className={`shrink-0 ${document.url ? "text-emerald-600" : "text-slate-400"}`}
                         />
-                        <b className="block text-slate-700">{document.label}</b>
-                        <span className={`mt-1 block ${document.url ? "text-emerald-600" : "text-slate-400"}`}>
-                          {document.status}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <b className="block text-slate-700">{document.label}</b>
+                          <span className={`mt-1 block ${document.url ? "text-emerald-600" : "text-slate-400"}`}>
+                            {document.status}
+                          </span>
+                        </div>
                         {document.url && (
                           <a
                             href={document.url}
                             download={`${document.label.toLowerCase()}-${userProfile.name.replace(/\\s+/g, "-")}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="mx-auto mt-3 inline-flex w-full max-w-[132px] items-center justify-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-bold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"
+                            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"
                           >
                             <Download size={12} /> Download
                           </a>
@@ -706,6 +764,19 @@ export default function OrderConfirmationPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+                <div className="mt-3 flex flex-col gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 sm:flex-row sm:items-end sm:justify-between">
+                  <label className="flex-1 text-[11px] font-semibold text-slate-600">
+                    Status Verifikasi Pengguna
+                    <select
+                      value={verificationChoice}
+                      onChange={(event) => setVerificationChoice(event.target.value)}
+                      className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] font-normal text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="Belum diverifikasi">Belum diverifikasi</option>
+                      <option value="verified">Terverifikasi</option>
+                    </select>
+                  </label>
                 </div>
               </Card>
               <div className="flex justify-end gap-2">
