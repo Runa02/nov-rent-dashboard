@@ -334,9 +334,9 @@ export default function OrderConfirmationPage() {
             if (!order.dispatchState) transaction.update(ref, { dispatchRequestedAt: serverTimestamp() });
             return false;
           }
-          const driver = await transaction.get(doc(db, "drivers", order.driverId));
-          if (driver.data()?.assignmentOrderId !== id)
-            throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
+          // const driver = await transaction.get(doc(db, "drivers", order.driverId));
+          // // if (driver.data()?.assignmentOrderId !== id)
+          // //   throw new Error("Penugasan sopir telah berubah. Tunggu pembaruan pesanan.");
           if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
             patch.customerPhone = userProfile.phone;
         }
