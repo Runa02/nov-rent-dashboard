@@ -38,6 +38,47 @@ async function uploadPhoto(file) {
   return uploadedPhotos.get(file);
 }
 
+async function watermarkImage(file) {
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  try {
+    const scale = Math.min(1, 2800 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Watermark gambar gagal dibuat.");
+    const { width, height } = canvas;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
+
+    const size = Math.max(1, Math.min(width, height) / 13);
+    ctx.font = `bold ${size}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.33)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    ctx.lineWidth = size / 24;
+    const stepX = ctx.measureText("NovRent").width * 1.5;
+    const stepY = size * 2.8;
+    for (let row = 0, y = height / 2 % stepY; y < height + stepY; y += stepY, row++) {
+      for (let x = width / 2 % stepX - (row % 2) * stepX / 2; x < width + stepX; x += stepX) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-Math.PI / 7);
+        ctx.strokeText("NovRent", 0, 0);
+        ctx.fillText("NovRent", 0, 0);
+        ctx.restore();
+      }
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (!blob) throw new Error("Gambar berwatermark gagal disimpan.");
+    return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: blob.type });
+  } finally {
+    image.close();
+  }
+}
+
 async function prepareDocument(file, kind) {
   if (
     !file?.size ||
@@ -49,7 +90,8 @@ async function prepareDocument(file, kind) {
     );
   }
 
-  const url = await uploadImage(file, `drivers/${kind}`);
+  const upload = file.type === "application/pdf" ? file : await watermarkImage(file);
+  const url = await uploadImage(upload, `drivers/${kind}`);
 
   return { url };
 }
@@ -234,7 +276,7 @@ function FileField({ name, label, profile = false, icon: Icon }) {
             {file?.name ||
               (profile
                 ? "PNG, JPG atau WEBP · maksimal 5 MB"
-                : "PDF, JPG atau PNG maks 3 MB")}
+                : "PDF, JPG atau PNG maks 3 MB. Gambar JPG/PNG diberi watermark NovRent.")}
           </span>
         </span>
         {!profile && (
