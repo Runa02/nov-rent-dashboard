@@ -4,12 +4,12 @@ import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: "AIzaSyDt6WgUXGYykPGo3LevOpA9Nx0tXhhqPWw",
+  authDomain: "nov-rent.firebaseapp.com",
+  projectId: "nov-rent",
+  storageBucket: "nov-rent.firebasestorage.app",
+  messagingSenderId: "821747205997",
+  appId: "1:821747205997:web:f7406c996f72a6018ffc64",
 };
 
 const app = initializeApp(firebaseConfig);

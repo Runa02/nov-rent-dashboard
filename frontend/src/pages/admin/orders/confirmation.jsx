@@ -71,7 +71,7 @@ const needsDriver = (order = {}) => {
   return (
     driverFlag === true ||
     ["true", "1", "yes", "ya"].includes(String(driverFlag).toLowerCase()) ||
-    service.includes("sopir") ||
+    (service.includes("sopir") && !service.includes("tanpa")) ||
     service.includes("driver") ||
     driverFee > 0
   );
@@ -104,7 +104,7 @@ function normalizeBooking(id, data, carRecord = {}) {
     customer: customerName,
     email: data.customerEmail || data.userEmail || customer.email || data.email || "-",
     phone: data.customerPhone || data.userPhone || customer.phone || data.phone || "-",
-    car: data.vehicleName || vehicle.name || [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "Kendaraan",
+    car: data.vehicleName || data.carName || vehicle.name || [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "Kendaraan",
     plate: data.plateNumber || vehicle.plateNumber || vehicle.plate || "-",
     period: data.period || (startText !== "-" || endText !== "-" ? `${startText} - ${endText}` : "-"),
     total,
@@ -135,7 +135,7 @@ function normalizeUserProfile(data, booking) {
   const documents = [
     ["KTP", "ktpUrl"],
     ["SIM", "simUrl"],
-  ].map(([label, field]) => ({
+  ].filter(([label]) => label !== "SIM" || !needsDriver(data)).map(([label, field]) => ({
     label,
     field,
     status: data[field] || user[field] ? "Tersedia" : "Tidak tersedia",
@@ -218,6 +218,7 @@ export default function OrderConfirmationPage() {
   const [verificationChoice, setVerificationChoice] = useState("Belum diverifikasi");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [rejectFields, setRejectFields] = useState([]);
   const [file, setFile] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [validationDialogOpen, setValidationDialogOpen] = useState(false);
@@ -319,7 +320,7 @@ export default function OrderConfirmationPage() {
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
   const availableDocuments = userProfile?.documents.filter((document) => document.url).length;
-  const userIsVerified = ["verified", "terverifikasi", "sudah diverifikasi"].includes(
+  const userIsVerified = booking?.raw?.documentReviewStatus !== "pending" && ["verified", "terverifikasi", "sudah diverifikasi"].includes(
     String(userProfile?.verificationStatus || "")
       .trim()
       .toLowerCase(),
@@ -338,6 +339,33 @@ export default function OrderConfirmationPage() {
           if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
             patch.customerPhone = userProfile.phone;
         }
+        const approved = updates.orderStatus === "Aktif";
+        const rejected = updates.orderStatus === "Ditolak";
+        if (approved || rejected) {
+          const userId = order.userId || order.uid || order.customerId || order.userUid || order.user?.uid || order.customer?.uid || userRecord?.id;
+          if (!userId) throw new Error("UID pelanggan tidak ditemukan.");
+          const event = approved ? "payment_verified" : "order_rejected";
+          const orderNumber = order.orderNumber || id;
+          if (order.orderStatus !== updates.orderStatus) {
+            transaction.set(doc(db, "notifications", `${id}_${event}`), {
+              userId: String(userId),
+              orderId: id,
+              title: approved ? "Pembayaran Berhasil Diverifikasi" : "Pesanan Ditolak",
+              message: approved
+                ? `Pembayaran pesanan ${orderNumber} telah dikonfirmasi oleh admin. Pesanan Anda sekarang aktif.`
+                : `Pesanan ${orderNumber} ditolak. Alasan: ${updates.rejectionReason || "Bukti pembayaran tidak valid."}`,
+              type: event,
+              isRead: false,
+              createdAt: serverTimestamp(),
+            });
+          }
+          if (paymentId) {
+            transaction.update(doc(db, "payments", paymentId), {
+              status: approved ? "paid" : "rejected",
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
         transaction.update(ref, patch);
         return true;
       });
@@ -345,20 +373,6 @@ export default function OrderConfirmationPage() {
     } catch (error) {
       console.error("Gagal memperbarui status pesanan:", error);
       showToast(error.message || "Status pesanan gagal diperbarui di Firestore.", "error");
-      return false;
-    }
-  };
-
-  const updatePaymentStatus = async (status) => {
-    if (!paymentId) return true;
-    try {
-      await updateDoc(doc(db, "payments", paymentId), {
-        status,
-        updatedAt: serverTimestamp(),
-      });
-      return true;
-    } catch (error) {
-      console.error("Gagal memperbarui status pembayaran:", error);
       return false;
     }
   };
@@ -406,28 +420,42 @@ export default function OrderConfirmationPage() {
   const submitReject = async (event) => {
     event.preventDefault();
     const rejectionReason = reason.trim();
-    if (!rejectionReason) return;
-    const saved = await updateOrderStatus({
-      paymentStatus: "Pembayaran Gagal",
-      statusPayment: "Pembayaran Gagal",
-      orderStatus: "Ditolak",
-      rejectionReason,
-    });
-    if (!saved) return;
-    const userUpdated = await updateRejectedUser(rejectionReason);
-    await updatePaymentStatus("rejected");
-    setRejectOpen(false);
-    setReason("");
-    showToast(
-      userUpdated
-        ? "Pesanan ditolak dan alasan berhasil disimpan."
-        : "Pesanan ditolak, tetapi data verifikasi pengguna gagal diperbarui.",
-      userUpdated ? "success" : "warning",
-    );
-    navigate("/admin/orders");
+    if (!rejectionReason || !rejectFields.length) return;
+    if (rejectFields.length) {
+      try {
+        const ref = doc(db, "orders", id);
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new Error("Pesanan tidak ditemukan.");
+          const order = snap.data();
+          if (!order.userId) throw new Error("UID pelanggan tidak ditemukan.");
+          if (["aktif", "active", "selesai", "completed", "ditolak", "cancelled", "dibatalkan"].includes(String(order.orderStatus).toLowerCase())) throw new Error("Status pesanan tidak dapat direvisi.");
+          const fields = rejectFields.filter(f => f === "paymentProofUrl" || f === "ktpUrl" || (f === "simUrl" && !needsDriver(order)));
+          if (!fields.length) throw new Error("Pilih dokumen yang sesuai.");
+          if (fields.includes("paymentProofUrl")) {
+            if (!paymentId) throw new Error("Data pembayaran belum tersedia.");
+            const paymentRef = doc(db, "payments", paymentId);
+            const payment = await tx.get(paymentRef);
+            if (!payment.exists() || payment.data().orderId !== id) throw new Error("Data pembayaran tidak sesuai.");
+            tx.update(paymentRef, { status: "rejected", updatedAt: serverTimestamp() });
+          }
+          tx.update(ref, { documentReviewStatus: "rejected", rejectedDocuments: fields,
+            ...(fields.includes("paymentProofUrl") ? { paymentStatus: "menunggu_pembayaran", statusPayment: "menunggu_pembayaran" } : {}), documentRejectionReason: rejectionReason, documentRejectedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+          if (fields.some(f => f !== "paymentProofUrl")) tx.update(doc(db, "users", order.userId), { verificationStatus: "rejected", rejectionReason, updatedAt: serverTimestamp() });
+          tx.set(doc(collection(db, "notifications")), { userId: order.userId, orderId: id,
+            title: "Dokumen Perlu Diperbaiki", message: `Pesanan ${order.orderNumber || id}: ${rejectionReason}`,
+            type: "order_rejected", isRead: false, createdAt: serverTimestamp() });
+        });
+        setRejectOpen(false); setRejectFields([]); setReason("");
+        showToast("Permintaan upload ulang dikirim.", "success");
+      } catch (error) { showToast(error.message, "error"); }
+      return;
+    }
+
   };
 
   const confirmOrder = async () => {
+    if (booking?.raw?.documentReviewStatus === "rejected") { showToast("Tunggu pelanggan mengunggah ulang dokumen.", "error"); return; }
     const missingDocuments =
       userProfile?.documents.filter((document) => !document.url).map((document) => document.label) || [];
     const selectedUserIsVerified = verificationChoice === "verified";
@@ -453,15 +481,14 @@ export default function OrderConfirmationPage() {
       paymentStatus: "Sudah Dibayar",
       statusPayment: "Sudah Dibayar",
       orderStatus: "Aktif",
+      documentReviewStatus: "verified",
+      rejectedDocuments: [],
+      documentRejectionReason: "",
     });
     if (!saved) return;
-    if (await updatePaymentStatus("paid")) {
-      setConfirmed(true);
-      showToast("Pesanan berhasil dikonfirmasi.", "success");
-      navigate("/admin/orders");
-    } else {
-      showToast("Pesanan aktif, tetapi status pembayaran gagal diperbarui.", "warning");
-    }
+    setConfirmed(true);
+    showToast("Pesanan berhasil dikonfirmasi.", "success");
+    navigate("/admin/orders");
   };
 
   if (showLoading) {
@@ -787,10 +814,10 @@ export default function OrderConfirmationPage() {
                   <ArrowLeft size={14} /> Kembali
                 </button>
                 <button
-                  onClick={() => setRejectOpen(true)}
+                  onClick={() => { setRejectFields([]); setRejectOpen(true); }}
                   className="mb-2 flex items-center justify-center gap-1 rounded-md bg-red-600 py-2.5 px-2.5 font-bold text-white hover:bg-red-700 disabled:bg-red-300"
                 >
-                  <X size={13} /> Tolak Bukti Transfer
+                  <X size={13} /> Tolak Pembayaran / Dokumen
                 </button>
                 <button
                   onClick={confirmOrder}
@@ -810,8 +837,8 @@ export default function OrderConfirmationPage() {
               >
                 <div className="mb-4 flex items-start justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-slate-800">Tolak Bukti Transfer</h2>
-                    <p className="mt-1 text-slate-400">Berikan alasan agar pelanggan dapat memperbaiki pembayaran.</p>
+                    <h2 className="text-base font-bold text-slate-800">Tolak Pembayaran atau Dokumen</h2>
+                    <p className="mt-1 text-slate-400">Pilih dokumen yang perlu diperbaiki. Centang minimal satu pilihan.</p>
                   </div>
                   <button
                     type="button"
@@ -820,6 +847,14 @@ export default function OrderConfirmationPage() {
                   >
                     <X size={17} />
                   </button>
+                </div>
+                <div className="mb-3 space-y-2">
+                  {[["paymentProofUrl", "Bukti Pembayaran"], ["ktpUrl", "KTP"], ...(!needsDriver(booking.raw) ? [["simUrl", "SIM A"]] : [])].map(([field, label]) => (
+                    <label key={field} className="flex items-center gap-2">
+                      <input type="checkbox" checked={rejectFields.includes(field)} onChange={e => setRejectFields(old => e.target.checked ? [...old, field] : old.filter(f => f !== field))} />
+                      Tolak {label}
+                    </label>
+                  ))}
                 </div>
                 <label className="block font-bold text-slate-700">
                   Alasan penolakan <span className="text-red-500">*</span>
@@ -842,9 +877,10 @@ export default function OrderConfirmationPage() {
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-red-600 px-4 py-2 font-bold text-white hover:bg-red-700"
+                    disabled={!rejectFields.length || !reason.trim()}
+                    className="disabled:opacity-50 rounded-lg bg-red-600 px-4 py-2 font-bold text-white hover:bg-red-700"
                   >
-                    Tolak Pesanan
+                    Minta Upload Ulang
                   </button>
                 </div>
               </form>
