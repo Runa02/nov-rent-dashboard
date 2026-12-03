@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../../../config/firebase.js";
+import { useToast } from "../../../components/Toast.jsx";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
+import { useNotifications } from "../notifikasi/feed.jsx";
+import { confirmedDriverRepairs, syncConfirmedDriver } from "../orders/driverAssignment.js";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -444,6 +447,9 @@ function DriverContent({ search = "", status = "Semua Status", drivers }) {
 
 function DriverList() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
+  const { canManageDrivers, orderSnapshots } = useNotifications();
+  const repairsInFlight = useRef(new Set());
   const [drivers, setDrivers] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -455,6 +461,29 @@ function DriverList() {
     () => subscribeDrivers(setDrivers, (failure) => setError(failure.message)),
     [attempt],
   );
+
+  useEffect(() => {
+    if (!canManageDrivers || !drivers || !orderSnapshots) return;
+    const pending = repairsInFlight.current;
+    const jobs = confirmedDriverRepairs(orderSnapshots, drivers)
+      .filter(({ driverId }) => !pending.has(driverId))
+      .map(async ({ orderRef, driverId }) => {
+        pending.add(driverId);
+        try {
+          await syncConfirmedDriver(orderRef, driverId);
+        } finally {
+          pending.delete(driverId);
+        }
+      });
+    if (!jobs.length) return;
+    Promise.allSettled(jobs).then((results) => {
+      const failures = results.filter((result) => result.status === "rejected");
+      if (failures.length) {
+        console.error("Gagal menyinkronkan penugasan sopir:", failures.map(({ reason }) => reason));
+        showToast("Sebagian status sopir gagal disinkronkan.", "error");
+      }
+    });
+  }, [canManageDrivers, drivers, orderSnapshots, showToast]);
 
   if (error)
     return (

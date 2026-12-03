@@ -9,6 +9,7 @@ import AdminTopbar from "../components/AdminTopbar.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 import { carStatus } from "../cars/Index.jsx";
 import { displayLabel, normalizeOrder } from "../orders/Index.jsx";
+import OrderQrButton from "../orders/OrderQrButton.jsx";
 import { driverStatuses, readDriver } from "../drivers/Index.jsx";
 
 const panel = "min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm";
@@ -100,9 +101,12 @@ function Summary({ user }) {
       <div className="admin-content">
         <AdminTopbar setOpen={setOpen} />
         <main className="space-y-5 px-4 pt-[88px] pb-6 text-[#18345f] md:px-[34px] md:pt-[98px]">
-          <header>
-            <p className="mb-2 text-[10px] font-bold tracking-widest text-blue-600">OPERASIONAL RENTAL</p>
-            <h1 className="text-3xl font-bold tracking-tight">Ringkasan Dashboard</h1>
+          <header className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="mb-2 text-[10px] font-bold tracking-widest text-blue-600">OPERASIONAL RENTAL</p>
+              <h1 className="text-3xl font-bold tracking-tight">Ringkasan Dashboard</h1>
+            </div>
+            {user && <OrderQrButton />}
           </header>
           {user === null ? <Link to="/login" className="text-blue-600">Masuk untuk melihat ringkasan</Link>
             : failed.length ? (

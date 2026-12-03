@@ -9,9 +9,10 @@ import { Link } from "react-router-dom";
 import { notificationTime, useNotifications } from "../notifikasi/feed.jsx";
 
 export default function AdminTopbar({ setOpen }) {
-  const { userLabel, pending, state } = useNotifications();
+  const { userLabel, entries, pending, state } = useNotifications();
   const [now, setNow] = useState(new Date());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const recent = entries.filter((item) => item.pending || item.completed || item.resubmitted).slice(0, 3);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -47,13 +48,13 @@ export default function AdminTopbar({ setOpen }) {
               <b>Notifikasi</b>
               <span>{pending.length} menunggu konfirmasi</span>
             </div>
-            {!pending.length && <p className="p-3 text-xs">{state || "Belum ada pesanan yang menunggu konfirmasi."}</p>}
-            {pending.slice(0, 3).map((notification) => (
-              <Link key={notification.id} to={`/admin/orders/${notification.id}/confirm`} onClick={() => setNotificationsOpen(false)} className="admin-notification-item">
+            {!recent.length && <p className="p-3 text-xs">{state || "Belum ada notifikasi terbaru."}</p>}
+            {recent.map((notification) => (
+              <Link key={notification.id} to={notification.href} onClick={() => setNotificationsOpen(false)} className="admin-notification-item">
                 <span className="admin-notification-dot" />
                 <span>
-                  <b>Pesanan baru masuk</b>
-                  <small>{notification.detail} · {notification.customer}</small>
+                  <b>{notification.title}</b>
+                  <small>{notification.completed || notification.resubmitted ? notification.reference : notification.detail} · {notification.customer}</small>
                   <em>{notificationTime(notification.time, now)}</em>
                 </span>
               </Link>

@@ -16,13 +16,13 @@ export default function Notifikasi() {
           <header><p className="mb-2 text-[10px] font-bold tracking-widest text-blue-600">OPERASIONAL RENTAL</p>
             <h1 className="text-3xl font-bold tracking-tight">Riwayat Notifikasi</h1></header>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
-            {state || !entries.length ? <li className="p-5 text-sm">{state || "Belum ada pesanan masuk."}</li> : entries.map(item => (
+            {state || !entries.length ? <li className="p-5 text-sm">{state || "Belum ada notifikasi."}</li> : entries.map(item => (
               <li key={item.id}>
-                <Link className="flex flex-wrap items-start justify-between gap-3 p-4 hover:bg-blue-50" to={`/admin/orders/${item.id}/confirm`}>
-                  <div><strong className="text-sm">Pesanan baru masuk</strong>
+                <Link className="flex flex-wrap items-start justify-between gap-3 p-4 hover:bg-blue-50" to={item.href}>
+                  <div><strong className="text-sm">{item.title}</strong>
                     <p className="mt-1 text-xs">{item.customer} · {item.reference}</p>
                     <p className="mt-1 text-xs text-slate-500">{item.detail}</p></div>
-                  <span className="text-xs text-slate-500">{item.time === null ? "Waktu masuk belum tercatat" : new Date(item.time).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</span>
+                  <span className="text-xs text-slate-500">{item.time === null ? "Waktu belum tercatat" : new Date(item.time).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</span>
                 </Link>
               </li>
             ))}
