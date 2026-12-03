@@ -126,7 +126,9 @@ function AssignedDriverDetails({ orderId, driverId, driverName, driverPhone, dri
         </div>
       ) : (
         <p className="text-xs text-slate-500">
-          {driver === undefined ? "Memuat profil sopir..." : "Profil sopir belum tersedia untuk pesanan ini."}
+        {driver === undefined
+          ? "Memuat profil sopir..."
+           : "Menunggu penugasan sopir. Pelanggan akan diberi notifikasi setelah sopir tersedia."} 
         </p>
       )}
     </div>
@@ -473,9 +475,14 @@ export default function OrderConfirmationPage() {
               userId: String(userId),
               orderId: id,
               title: approved ? "Pembayaran Berhasil Diverifikasi" : "Pesanan Ditolak",
-              message: approved
-                ? `Pembayaran pesanan ${orderNumber} telah dikonfirmasi oleh admin. Pesanan Anda sekarang aktif.`
-                : `Pesanan ${orderNumber} ditolak. Alasan: ${updates.rejectionReason || "Bukti pembayaran tidak valid."}`,
+message: approved
+  ? `Pembayaran pesanan ${orderNumber} telah dikonfirmasi oleh admin. Pesanan Anda sekarang aktif.${
+      needsDriver(order) &&
+      patch.dispatchState === "waiting_driver"
+        ? " Sopir belum tersedia. Anda akan mendapatkan notifikasi setelah sopir ditugaskan."
+        : ""
+    }`
+  : `Pesanan ${orderNumber} ditolak. Alasan: ${updates.rejectionReason || "Bukti pembayaran tidak valid."}`,
               type: event,
               isRead: false,
               createdAt: serverTimestamp(),

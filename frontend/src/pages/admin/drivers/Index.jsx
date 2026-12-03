@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../../../config/firebase.js";
 import { useToast } from "../../../components/Toast.jsx";
@@ -8,7 +8,7 @@ import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 import { useNotifications } from "../notifikasi/feed.jsx";
-import { confirmedDriverRepairs, isReservedDriverStatus, syncConfirmedDriver } from "../orders/driverAssignment.js";
+import { autoAssignWaitingOrder, confirmedDriverRepairs, isReservedDriverStatus, syncConfirmedDriver } from "../orders/driverAssignment.js";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -248,7 +248,9 @@ function DriverCard({ driver }) {
   const phone = driver.assignmentOrderId && whatsappNumber(driver.trip?.guestPhone);
   const working = driver.status === "working";
   const awaitingConfirmation = driver.status === "available" && (driver.isReserved || driver.assignmentOrderId);
-  const status = driverStatuses[driver.status];
+  const status = awaitingConfirmation
+    ? { label: "Direservasi", detail: "Menunggu konfirmasi pesanan", tone: "border-amber-100 bg-amber-50 text-amber-700", dot: "bg-amber-500" }
+    : driverStatuses[driver.status];
   const photoUrl = typeof driver.photo === "string" ? driver.photo : driver.photo?.url;
   const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
   return (
@@ -454,7 +456,8 @@ function DriverContent({ search = "", status = "Semua Status", drivers }) {
       .toLowerCase()
       .includes(keyword);
     const statusMatches =
-      status === "Semua Status" || driver.status === statusMap[status];
+      status === "Semua Status" || (driver.status === statusMap[status] &&
+        (status !== "Siap Jalan" || (!driver.isReserved && !driver.assignmentOrderId)));
     return textMatches && statusMatches;
   });
 
@@ -487,11 +490,35 @@ function DriverContent({ search = "", status = "Semua Status", drivers }) {
   );
 }
 
+// Lengkapi snapshot lama tanpa membaca dokumen identitas sopir dari Flutter.
+async function repairMissingDriverSnapshot(orderRef, driverId) {
+  await runTransaction(db, async (transaction) => {
+    const orderSnap = await transaction.get(orderRef);
+    const driverSnap = await transaction.get(doc(db, "drivers", driverId));
+    if (!orderSnap.exists() || !driverSnap.exists()) return;
+    const order = orderSnap.data();
+    const driver = driverSnap.data();
+    const status = String(order.orderStatus || "").trim().toLowerCase();
+    if (!["aktif", "active", "confirmed", "dikonfirmasi", "menunggu_verifikasi", "pending_verification"].includes(status)) return;
+    if (order.driverSnapshot?.name || String(order.driverId || "") !== driverId) return;
+    if (driver.assignmentOrderId !== orderRef.id) return;
+    if (!["working", "reserved"].includes(String(driver.status || "").trim().toLowerCase())) return;
+    const name = driver.name || driver.legalName || driver.fullName || order.driverName || "";
+    const photo = driver.photo || driver.photoUrl || "";
+    transaction.update(orderRef, {
+      driverName: name,
+      driverSnapshot: { name, phone: String(driver.phone || ""), photoUrl: typeof photo === "string" ? photo : photo.url || "" },
+      updatedAt: serverTimestamp(),
+    });
+  });
+}
+
 function DriverList() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { canManageDrivers, orderSnapshots } = useNotifications();
   const repairsInFlight = useRef(new Set());
+  const queueInFlight = useRef(new Set());
   const [drivers, setDrivers] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -523,6 +550,49 @@ function DriverList() {
       if (failures.length) {
         console.error("Gagal menyinkronkan penugasan sopir:", failures.map(({ reason }) => reason));
         showToast("Sebagian status sopir gagal disinkronkan.", "error");
+      }
+    });
+  }, [canManageDrivers, drivers, orderSnapshots, showToast]);
+
+  // Jalankan saat daftar sopir atau pesanan berubah, termasuk saat halaman dibuka.
+  useEffect(() => {
+    if (!canManageDrivers || !drivers || !orderSnapshots) return;
+    const pending = queueInFlight.current;
+    const jobs = [];
+    const enqueue = (key, task) => {
+      if (pending.has(key)) return;
+      pending.add(key);
+      jobs.push(Promise.resolve().then(task).finally(() => pending.delete(key)));
+    };
+    for (const snapshot of orderSnapshots) {
+      const order = snapshot.data();
+      if (order.driverId && !order.driverSnapshot?.name) {
+        const id = String(order.driverId);
+        const driver = drivers.find((item) => item.id === id);
+        if (driver?.assignmentOrderId === snapshot.id) {
+          enqueue(`repair:${snapshot.id}`, () => repairMissingDriverSnapshot(snapshot.ref, id));
+        }
+      }
+    }
+    const hasWaiting = orderSnapshots.some((snapshot) => {
+      const order = snapshot.data();
+      const status = String(order.orderStatus || "").trim().toLowerCase();
+      return order.serviceType === "dengan_sopir" && !order.driverId && !order.driverName &&
+        !order.driverSnapshot && order.documentReviewStatus !== "rejected" &&
+        ["menunggu_verifikasi", "pending_verification", "pending", "aktif", "active", "confirmed", "dikonfirmasi", "lunas"].includes(status);
+    });
+    if (hasWaiting) {
+      for (const driver of drivers) {
+        if (driver.status === "available" && !driver.isReserved && !driver.assignmentOrderId && !driver.trip) {
+          enqueue(`assign:${driver.id}`, () => autoAssignWaitingOrder(driver.id));
+        }
+      }
+    }
+    Promise.allSettled(jobs).then((results) => {
+      const failures = results.filter((result) => result.status === "rejected");
+      if (failures.length) {
+        console.error("Penugasan susulan / perbaikan snapshot gagal:", failures.map((result) => result.reason));
+        showToast("Penugasan sopir gagal disinkronkan. Periksa Console.", "error");
       }
     });
   }, [canManageDrivers, drivers, orderSnapshots, showToast]);
