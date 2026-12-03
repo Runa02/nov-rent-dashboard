@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../../../config/firebase.js";
+import useCarRentalSync from "../cars/useCarRentalSync.js";
 import { getOrderStatus } from "../orders/status.js";
 
 const Feed = createContext(null);
@@ -65,18 +66,19 @@ export function notificationTime(time, now) {
 function AccountFeed({ user }) {
   const fallback = user?.displayName || user?.email || "Admin";
   const [profileName, setProfileName] = useState("");
-  const [canManageDrivers, setCanManageDrivers] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [orderSnapshots, setOrderSnapshots] = useState(null);
   const [error, setError] = useState("");
+  useCarRentalSync(isAdmin, orderSnapshots);
   useEffect(() => {
     if (!user) return;
     const stopProfile = onSnapshot(doc(db, "users", user.uid), snapshot => {
       const profile = snapshot.data();
       setProfileName(profile?.name || profile?.fullName || profile?.displayName || "");
-      setCanManageDrivers(["admin", "superadmin"].includes(String(profile?.role || "").trim().toLowerCase()));
+      setIsAdmin(["admin", "superadmin"].includes(String(profile?.role || "").trim().toLowerCase()));
     }, () => {
       setProfileName("");
-      setCanManageDrivers(false);
+      setIsAdmin(false);
     });
     const stopOrders = onSnapshot(collection(db, "orders"), snapshot => {
       setOrderSnapshots(snapshot.docs);
@@ -86,7 +88,7 @@ function AccountFeed({ user }) {
   const entries = useMemo(() => (orderSnapshots || []).flatMap(readNotifications).sort((a, b) =>
     (b.time ?? -Infinity) - (a.time ?? -Infinity) || a.id.localeCompare(b.id)), [orderSnapshots]);
   const state = error || (user === null ? "Masuk untuk melihat notifikasi." : !orderSnapshots ? "Memuat notifikasi..." : "");
-  return <Feed.Provider value={{ userLabel: profileName || fallback, entries, pending: entries.filter(item => item.pending), state, canManageDrivers, orderSnapshots }}>
+  return <Feed.Provider value={{ userLabel: profileName || fallback, entries, pending: entries.filter(item => item.pending), state, canManageDrivers: isAdmin, orderSnapshots }}>
     <Outlet />
   </Feed.Provider>;
 }

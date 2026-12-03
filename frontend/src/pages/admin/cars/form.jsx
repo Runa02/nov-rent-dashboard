@@ -25,7 +25,6 @@ const emptyForm = {
   passengerCapacity: "",
   fuel: "Bensin",
   rentalRate: "",
-  rentalService: "Harian",
   odometer: "",
   fuelCondition: "Penuh",
 };
@@ -39,9 +38,7 @@ const demoCar = {
   passengerCapacity: "7",
   fuel: "Bensin",
   rentalRate: "350000",
-  rentalService: "Harian",
   odometer: "18450",
-  fuelCondition: "3/4",
 };
 
 function Field({ label, required, hint, children }) {
@@ -97,9 +94,8 @@ export default function FleetFormPage() {
           ),
           fuel: data.fuel || data.fuelType || "Bensin",
           rentalRate: String(data.rentalRate || data.pricePerDay || ""),
-          rentalService: data.rentalService || "Harian",
           odometer: String(data.odometer || ""),
-          fuelCondition: data.fuelCondition || "Penuh",
+          fuelCondition: data.fuelCondition || emptyForm.fuelCondition,
         }));
         setPreview(data.imageUrl || null);
       })
@@ -178,7 +174,6 @@ export default function FleetFormPage() {
         fuel: form.fuel,
         pricePerDay: Number(form.rentalRate),
         rentalRate: Number(form.rentalRate),
-        rentalService: form.rentalService,
         odometer: Number(form.odometer),
         fuelCondition: form.fuelCondition,
         ...(imageUrl ? { imageUrl } : {}),
@@ -388,11 +383,10 @@ export default function FleetFormPage() {
             <section className="fleet-form-card">
               <div className="fleet-form-card-title">
                 <div>
-                  <h2>Tarif & Layanan Sewa</h2>
-                  <p>Tentukan harga dan periode layanan yang tersedia.</p>
+                  <h2>Tarif Sewa & Kondisi BBM</h2>
                 </div>
               </div>
-              <div className="fleet-form-grid fleet-form-grid-three">
+              <div className="fleet-form-grid">
                 <Field label="Tarif Sewa" required>
                   <div className="fleet-input-prefix">
                     <span>Rp</span>
@@ -407,17 +401,6 @@ export default function FleetFormPage() {
                   {errors.rentalRate && (
                     <small className="fleet-error">{errors.rentalRate}</small>
                   )}
-                </Field>
-                <Field label="Layanan Sewa" required>
-                  <select
-                    value={form.rentalService}
-                    onChange={update("rentalService")}
-                  >
-                    <option>Harian</option>
-                    <option>Mingguan</option>
-                    <option>Bulanan</option>
-                    <option>Harian & Mingguan</option>
-                  </select>
                 </Field>
                 <Field label="Kondisi BBM Saat Ini" required>
                   <select

@@ -8,7 +8,7 @@ import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 import { useNotifications } from "../notifikasi/feed.jsx";
-import { confirmedDriverRepairs, syncConfirmedDriver } from "../orders/driverAssignment.js";
+import { confirmedDriverRepairs, isReservedDriverStatus, syncConfirmedDriver } from "../orders/driverAssignment.js";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -55,6 +55,7 @@ export const driverStatuses = {
 
 export function readDriver(snapshot) {
   const data = snapshot.data();
+  const isReserved = isReservedDriverStatus(data.status);
   const status = Object.entries(driverStatuses).find(
     ([key, option]) =>
       key === data.status ||
@@ -64,7 +65,8 @@ export function readDriver(snapshot) {
     ...data,
     id: snapshot.id,
     name: data.name || data.legalName || data.fullName || snapshot.id,
-    status: status?.[0] || "inactive",
+    status: isReserved ? "available" : status?.[0] || "inactive",
+    isReserved,
     photo: data.photo || data.photoUrl || null,
   };
 }
@@ -173,7 +175,6 @@ const panel =
   "min-w-0 rounded-[9px] border border-slate-200 bg-white shadow-sm";
 const heading = "text-[15px] leading-tight font-bold tracking-tight";
 const blueBadge = "border-blue-100 bg-blue-50 text-blue-600";
-const greenBadge = "border-emerald-100 bg-emerald-50 text-emerald-600";
 const iconButton =
   "grid size-8 place-items-center rounded-full bg-blue-50 text-blue-600 disabled:cursor-not-allowed";
 
@@ -246,6 +247,7 @@ function DriverCard({ driver }) {
   const trip = driver.trip || driver;
   const phone = driver.assignmentOrderId && whatsappNumber(driver.trip?.guestPhone);
   const working = driver.status === "working";
+  const awaitingConfirmation = driver.status === "available" && (driver.isReserved || driver.assignmentOrderId);
   const status = driverStatuses[driver.status];
   const photoUrl = typeof driver.photo === "string" ? driver.photo : driver.photo?.url;
   const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
@@ -343,7 +345,7 @@ function DriverCard({ driver }) {
           <span
             className={`flex items-center gap-1.5 ${driver.status === "available" ? "text-emerald-600" : "text-slate-500"}`}
           >
-            <Clock3 size={14} /> {driver.assignmentOrderId ? "Menunggu konfirmasi pesanan" : status.detail}
+            <Clock3 size={14} /> {awaitingConfirmation ? "Menunggu konfirmasi pesanan" : status.detail}
           </span>
         )}
       </div>
@@ -351,41 +353,95 @@ function DriverCard({ driver }) {
   );
 }
 
-function ScheduleRow({ initials, name, route, children, time, standby }) {
+const rentalDayFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" });
+const rentalDateLabel = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
+
+function rentalDay(value) {
+  if (!value) return "";
+  const dayOnly = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = dayOnly ? new Date(`${value}T00:00:00+07:00`) : value.toDate?.() || new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = rentalDayFormatter.format(date);
+  return dayOnly && day !== value ? "" : day;
+}
+
+function ScheduleRow({ driver, start, end }) {
+  const { guest, to } = driver.trip;
+  const name = typeof guest === "string" && guest.trim() ? guest.trim() : "Pelanggan";
+  const firstDay = rentalDateLabel.format(new Date(`${start}T00:00:00+07:00`));
+  const period = start === end ? firstDay : `${firstDay} – ${rentalDateLabel.format(new Date(`${end}T00:00:00+07:00`))}`;
+
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 p-[15px] sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       <span className="grid size-8 place-items-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-600">
-        {initials}
+        {name.slice(0, 2).toUpperCase()}
       </span>
       <div className="space-y-0.5">
         <h3 className="text-[13px] leading-4 font-bold">{name}</h3>
-        <p className="text-[11px] text-slate-500">{route}</p>
-        <p className="text-[10px] text-slate-400">{children}</p>
+        <p className="text-[11px] text-slate-500">{to || "Tujuan belum dicantumkan"}</p>
+        <p className="text-[10px] text-slate-400">Driver pendamping: {driver.name}</p>
       </div>
       <span
-        className={`col-start-2 w-fit self-center rounded-md border px-2 py-1 text-[10px] font-medium sm:col-auto ${standby ? greenBadge : blueBadge}`}
+        className={`col-start-2 w-fit self-center rounded-md border px-2 py-1 text-[10px] font-medium sm:col-auto ${blueBadge}`}
       >
-        {time}
+        {period}
       </span>
     </li>
   );
 }
 
-function rentalDay(value) {
-  if (!value) return "";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const date = value.toDate?.() || new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+function ScheduleSection({ title, trips, emptyMessage }) {
+  return (
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className={heading}>{title}</h2>
+        <span className="text-[11px] text-slate-500">{trips.length} jadwal</span>
+      </div>
+      <ul className={`${panel} divide-y divide-slate-100`}>
+        {trips.map(({ driver, start, end }) => (
+          <ScheduleRow key={driver.id} driver={driver} start={start} end={end} />
+        ))}
+        {!trips.length && <li className="p-4 text-xs text-slate-500">{emptyMessage}</li>}
+      </ul>
+    </section>
+  );
+}
+
+function DriverSchedule({ drivers }) {
+  const [today, setToday] = useState(() => rentalDay(new Date()));
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(rentalDay(new Date())), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const todayTrips = [];
+  const upcomingTrips = [];
+  for (const driver of drivers) {
+    if (driver.status !== "working" || !driver.trip) continue;
+    const start = rentalDay(driver.trip.start);
+    const end = rentalDay(driver.trip.end) || start;
+    if (!start || end < start || end < today) continue;
+    const trip = { driver, start, end };
+    if (start > today) upcomingTrips.push(trip);
+    else todayTrips.push(trip);
+  }
+  upcomingTrips.sort((a, b) => a.start.localeCompare(b.start));
+
+  return (
+    <>
+      <ScheduleSection
+        title="Jadwal Pendampingan Tamu Hari Ini"
+        trips={todayTrips}
+        emptyMessage="Belum ada jadwal pendampingan hari ini."
+      />
+      {upcomingTrips.length > 0 && (
+        <ScheduleSection title="Jadwal Pendampingan Tamu Mendatang" trips={upcomingTrips} />
+      )}
+    </>
+  );
 }
 
 function DriverContent({ search = "", status = "Semua Status", drivers }) {
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
-  const scheduled = drivers.filter(driver => {
-    if (driver.status !== "working" || !driver.trip) return false;
-    const start = rentalDay(driver.trip.start);
-    const end = rentalDay(driver.trip.end) || start;
-    return start && start <= today && today <= end;
-  });
   const keyword = search.toLowerCase().trim();
   const statusMap = {
     "Siap Jalan": "available",
@@ -426,21 +482,7 @@ function DriverContent({ search = "", status = "Semua Status", drivers }) {
           )}
         </div>
       </section>
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={heading}>Jadwal Pendampingan Tamu Hari Ini</h2>
-          <span className="text-[11px] text-slate-500">{scheduled.length} Rute Berjalan</span>
-        </div>
-        <ul className={`${panel} divide-y divide-slate-100`}>
-          {scheduled.map(({ id, name, trip }) => (
-            <ScheduleRow key={id} name={trip.guest} initials={trip.guest.slice(0, 2).toUpperCase()}
-              route={trip.to || "Tujuan belum dicantumkan"} time="Sedang Bertugas">
-              Driver pendamping: {name}
-            </ScheduleRow>
-          ))}
-          {!scheduled.length && <li className="p-4 text-xs text-slate-500">Belum ada jadwal pendampingan hari ini.</li>}
-        </ul>
-      </section>
+      <DriverSchedule drivers={drivers} />
     </>
   );
 }

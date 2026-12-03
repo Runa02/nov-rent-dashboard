@@ -28,15 +28,12 @@ import DatabaseLoading, {
 } from "../components/DatabaseLoading.jsx";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
+import { carStatus } from "./rentalAvailability.js";
 
 const statusTone = {
   Tersedia: "available",
   Disewa: "rented",
 };
-
-export function carStatus(data) {
-  return data.status || (data.isAvailable === false ? "Disewa" : "Tersedia");
-}
 
 function formatPrice(value) {
   return new Intl.NumberFormat("id-ID", {

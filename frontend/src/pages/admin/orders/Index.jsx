@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useToast } from "../../../components/Toast.jsx";
 import { db } from "../../../config/firebase.js";
+import { paymentOrderId, prepareCarRelease } from "../cars/rentalAvailability.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -169,7 +170,7 @@ export default function OrderManagementPage() {
           map.clear();
           snapshot.docs.forEach((item) => {
             const data = item.data();
-            if (name === "payments") map.set(String(data.orderId || item.id), { ...data, ref: item.ref });
+            if (name === "payments") map.set(paymentOrderId(item), { ...data, ref: item.ref });
             else map.set(item.id, data);
           });
           setLoaded(true);
@@ -213,15 +214,18 @@ export default function OrderManagementPage() {
         if (orderStatus === "Selesai") return false;
 
         const paymentSnapshot = paymentRef ? await transaction.get(paymentRef) : null;
-        const payment = paymentSnapshot?.data();
-        const currentPayment = String(payment?.orderId || paymentSnapshot?.id) === orderId ? payment : undefined;
+        const currentPayment = paymentSnapshot && paymentOrderId(paymentSnapshot) === orderId
+          ? paymentSnapshot.data()
+          : undefined;
         if (!canCompleteOrder(orderStatus, getPaymentStatus(order, currentPayment))) {
           throw new Error("Hanya pesanan aktif atau sudah dibayar yang dapat diselesaikan.");
         }
 
+        const carUpdate = await prepareCarRelease(transaction, snapshot);
         if (order.driverId || order.driverName || order.dispatchState || needsDriver(order)) {
           await releaseOrderDriver(transaction, orderId);
         }
+        if (carUpdate) transaction.update(carUpdate.ref, carUpdate.data);
         transaction.update(orderRef, {
           orderStatus: "Selesai",
           ...(order.dispatchState ? { dispatchState: null } : {}),

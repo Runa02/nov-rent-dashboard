@@ -32,6 +32,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { db } from "../../../config/firebase.js";
+import { paymentOrderId, prepareCarReservation } from "../cars/rentalAvailability.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -132,9 +133,38 @@ function AssignedDriverDetails({ orderId, driverId, driverName, driverPhone, dri
   );
 }
 
+function VehicleThumbnail({ name, photoUrls }) {
+  const [failedUrls, setFailedUrls] = useState([]);
+  const photoUrl = photoUrls.find((url) => !failedUrls.includes(url));
+
+  return (
+    <span className="grid h-14 w-20 shrink-0 place-items-center overflow-hidden rounded bg-gradient-to-br from-slate-200 to-slate-400 text-slate-600">
+      {photoUrl ? (
+        <img
+          key={photoUrl}
+          src={photoUrl}
+          alt={`Foto ${name}`}
+          className="size-full object-cover"
+          onError={() => setFailedUrls((urls) => [...urls, photoUrl])}
+        />
+      ) : (
+        <CarFront size={28} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
 function normalizeBooking(id, data, carRecord = {}) {
   const customer = data.customer || data.user || {};
-  const vehicle = { ...carRecord, ...(data.vehicle || data.car || {}) };
+  const orderVehicle = data.vehicle || data.car || {};
+  const vehicle = { ...carRecord, ...orderVehicle };
+  const vehiclePhotoUrls = [
+    carRecord.imageUrl,
+    ...(Array.isArray(carRecord.imageUrls) ? carRecord.imageUrls : []),
+    data.carImage,
+    orderVehicle.imageUrl,
+    ...(Array.isArray(orderVehicle.imageUrls) ? orderVehicle.imageUrls : []),
+  ].flatMap((url) => typeof url === "string" && url.trim() ? [url.trim()] : []);
   const start = data.startDate;
   const end = data.endDate;
   const startText = dateText(start);
@@ -160,6 +190,7 @@ function normalizeBooking(id, data, carRecord = {}) {
     email: data.customerEmail || data.userEmail || customer.email || data.email || "-",
     phone: data.customerPhone || data.userPhone || customer.phone || data.phone || "-",
     car: data.vehicleName || data.carName || vehicle.name || [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "Kendaraan",
+    vehiclePhotoUrls,
     plate: data.plateNumber || vehicle.plateNumber || vehicle.plate || "-",
     period: data.period || (startText !== "-" || endText !== "-" ? `${startText} - ${endText}` : "-"),
     total,
@@ -319,7 +350,9 @@ export default function OrderConfirmationPage() {
             getDoc(doc(db, "cars", String(data.carId)))
               .then((carSnapshot) => {
                 if (carSnapshot.exists()) {
-                  setBooking(normalizeBooking(snapshot.id, data, carSnapshot.data()));
+                  setBooking((current) => current === normalizedBooking
+                    ? normalizeBooking(snapshot.id, data, carSnapshot.data())
+                    : current);
                 }
               })
               .catch((error) => console.error("Gagal memuat kendaraan:", error));
@@ -413,11 +446,17 @@ export default function OrderConfirmationPage() {
         const rejected = updates.orderStatus === "Ditolak";
         if (approved) {
           if (order.documentReviewStatus === "rejected") throw new Error("Tunggu pelanggan mengunggah ulang dokumen.");
+          const paymentSnapshot = paymentId ? await transaction.get(doc(db, "payments", paymentId)) : null;
+          if (paymentSnapshot && paymentOrderId(paymentSnapshot) !== id) {
+            throw new Error("Data pembayaran tidak sesuai dengan pesanan ini.");
+          }
+          const carUpdate = await prepareCarReservation(transaction, snapshot, paymentSnapshot?.data());
           if (normalizeBooking(id, order).phone === "-" && userProfile?.phone && userProfile.phone !== "-")
             patch.customerPhone = userProfile.phone;
           if (needsDriver(order) || order.driverId || order.driverName) {
             Object.assign(patch, await assignDriverOnConfirmation(transaction, id, { ...order, ...patch }, booking));
           }
+          if (carUpdate) transaction.update(carUpdate.ref, carUpdate.data);
           transaction.update(doc(db, "users", userRecord.id), {
             verificationStatus: "verified",
             rejectionReason: "",
@@ -773,9 +812,7 @@ export default function OrderConfirmationPage() {
               <Card title="Detail Kendaraan Sewa" icon={CarFront}>
                 <div className="text-sm">
                   <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
-                    <span className="grid h-14 w-20 place-items-center rounded bg-gradient-to-br from-slate-200 to-slate-400 text-slate-600">
-                      <CarFront size={28} />
-                    </span>
+                    <VehicleThumbnail key={booking.ref} name={booking.car} photoUrls={booking.vehiclePhotoUrls} />
                     <div>
                       <b className="block">{booking.car}</b>
                       <span className="block text-slate-400">

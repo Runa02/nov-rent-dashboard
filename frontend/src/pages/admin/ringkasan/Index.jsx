@@ -7,7 +7,7 @@ import { auth, db } from "../../../config/firebase.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
-import { carStatus } from "../cars/Index.jsx";
+import { carStatus } from "../cars/rentalAvailability.js";
 import { displayLabel, normalizeOrder } from "../orders/Index.jsx";
 import OrderQrButton from "../orders/OrderQrButton.jsx";
 import { driverStatuses, readDriver } from "../drivers/Index.jsx";
@@ -85,7 +85,9 @@ function Summary({ user }) {
   const cars = countBy(records.cars || []);
   const orders = countBy((records.orders || []).map(order => order.payment));
   const drivers = countBy((records.drivers || []).map(driver => driverStatuses[driver.status].label));
-  const freeDrivers = (records.drivers || []).filter(driver => driver.status === "available" && !driver.assignmentOrderId).length;
+  const freeDrivers = (records.drivers || []).filter(driver =>
+    driver.status === "available" && !driver.isReserved && !driver.assignmentOrderId,
+  ).length;
   const verify = orders.get("Menunggu Verifikasi") || 0;
   const notes = {
     cars: `${cars.get("Tersedia") || 0} tersedia untuk disewa`,

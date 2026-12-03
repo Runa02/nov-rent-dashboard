@@ -7,8 +7,14 @@ const driverName = (driver) => driver.name || driver.legalName || driver.fullNam
 const isReady = (driver) => ["available", "siap jalan"].includes(normalize(driver.status));
 const isWorking = (driver) => ["working", "sedang bertugas", "bertugas"].includes(normalize(driver.status));
 const ownedBy = (driver, orderId) => driver.assignmentOrderId === orderId;
-const canAssign = (driver, orderId) =>
-  (!driver.assignmentOrderId && isReady(driver)) || (ownedBy(driver, orderId) && (isReady(driver) || isWorking(driver)));
+
+export const isReservedDriverStatus = (status) => normalize(status) === "reserved";
+
+const canAssign = (driver, orderId, hasOrderLink) => {
+  if (driver.assignmentOrderId && !ownedBy(driver, orderId)) return false;
+  if (driver.isReserved || isReservedDriverStatus(driver.status)) return hasOrderLink;
+  return isReady(driver) || (ownedBy(driver, orderId) && isWorking(driver));
+};
 
 export function findOrderDriverId(orderId, order, drivers) {
   if (order.driverId) return String(order.driverId);
@@ -36,7 +42,7 @@ export function confirmedDriverRepairs(orderSnapshots, drivers) {
   return drivers.flatMap((driver) => {
     const orders = confirmedByDriver.get(driver.id) || [];
     const order = orders.length === 1 ? orders[0] : orders.find((snapshot) => ownedBy(driver, snapshot.id));
-    if (!order || !canAssign(driver, order.id)) return [];
+    if (!order || !canAssign(driver, order.id, String(order.data().driverId) === driver.id)) return [];
     if (isWorking(driver) && ownedBy(driver, order.id) && driver.trip &&
       order.data().driverId === driver.id && order.data().dispatchState === "working") return [];
     return [{ orderRef: order.ref, driverId: driver.id }];
@@ -93,7 +99,7 @@ export async function assignDriverOnConfirmation(transaction, orderId, order, bo
   for (const id of candidates) {
     if (occupied.has(id)) continue;
     const snapshot = await transaction.get(doc(db, "drivers", id));
-    if (snapshot.exists() && canAssign(snapshot.data(), orderId)) {
+    if (snapshot.exists() && canAssign(snapshot.data(), orderId, String(order.driverId) === id)) {
       return assignWorkingDriver(transaction, snapshot, orderId, order, booking);
     }
   }
@@ -110,7 +116,7 @@ export async function syncConfirmedDriver(orderRef, driverId) {
     const snapshot = await transaction.get(doc(db, "drivers", driverId));
     if (!snapshot.exists()) return;
     const driver = snapshot.data();
-    if (!canAssign(driver, orderRef.id)) return;
+    if (!canAssign(driver, orderRef.id, String(order.driverId) === driverId)) return;
 
     const stillLinked = order.driverId
       ? String(order.driverId) === driverId
