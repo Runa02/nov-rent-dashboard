@@ -1,13 +1,8 @@
 import {
   ArrowUpRight,
-  CalendarDays,
-  CarFront,
   Eye,
   EyeOff,
-  Gauge,
   LockKeyhole,
-  ShieldCheck,
-  TrendingUp,
   UsersRound,
 } from "lucide-react";
 
@@ -37,80 +32,6 @@ function Brand() {
         <i />
       </span>
       <span>Nov Rent</span>
-    </div>
-  );
-}
-
-function RentalDashboardPreview() {
-  return (
-    <div className="login-preview rental-preview" aria-hidden="true">
-      <div className="preview-topbar">
-        <span className="preview-dot" />
-        <b>Nov Rent Dashboard</b>
-        <small>•••</small>
-      </div>
-
-      <div className="preview-stats">
-        <div className="preview-stat primary">
-          <small>Total Pendapatan</small>
-          <strong>Rp 48,6 jt</strong>
-          <span>
-            <TrendingUp size={9} /> 18,4% bulan ini
-          </span>
-        </div>
-
-        <div className="preview-stat">
-          <small>Unit Tersedia</small>
-          <strong>24 / 32</strong>
-          <span>8 sedang disewa</span>
-        </div>
-      </div>
-
-      <div className="preview-chart rental-chart">
-        <div className="preview-chart-head">
-          <b>Performa Rental</b>
-          <small>30 Hari ▾</small>
-        </div>
-
-        <div className="chart-lines">
-          <i />
-          <i />
-          <i />
-        </div>
-
-        <svg viewBox="0 0 420 100" preserveAspectRatio="none">
-          <path d="M0 78 C35 70 52 76 78 57 S124 65 151 42 S193 58 221 35 S263 43 287 29 S326 43 351 19 S394 30 420 9" />
-        </svg>
-      </div>
-
-      <div className="rental-bookings">
-        <div className="rental-booking-head">
-          <b>Booking Terbaru</b>
-          <small>Lihat semua</small>
-        </div>
-
-        <div className="rental-booking">
-          <span className="car-thumb">
-            <CarFront size={15} />
-          </span>
-          <p>
-            <b>Toyota Avanza 1.5 G</b>
-            <small>BR-2048 · Budi Santoso</small>
-          </p>
-          <strong>Aktif</strong>
-        </div>
-
-        <div className="rental-booking">
-          <span className="car-thumb blue">
-            <CarFront size={15} />
-          </span>
-          <p>
-            <b>Mitsubishi Xpander</b>
-            <small>BR-2047 · Siti Aminah</small>
-          </p>
-          <strong className="ready">Siap</strong>
-        </div>
-      </div>
     </div>
   );
 }
@@ -406,49 +327,6 @@ export default function LoginPage() {
             <a href="#privacy">Kebijakan Privasi</a>
           </div>
         </div>
-
-        <aside className="login-visual-panel rental-visual-panel">
-          <div className="visual-pattern pattern-one" />
-          <div className="visual-pattern pattern-two" />
-
-          <div className="visual-copy">
-            <div className="visual-eyebrow">
-              <Gauge size={14} />
-              RENTAL MANAGEMENT SYSTEM
-            </div>
-
-            <h2>
-              Kelola bisnis rental mobil dengan lebih <em>mudah.</em>
-            </h2>
-
-            <p>
-              Pantau armada, booking pelanggan, dan performa pendapatan dalam
-              satu dashboard yang praktis.
-            </p>
-          </div>
-
-          <RentalDashboardPreview />
-
-          <div className="rental-metrics">
-            <span>
-              <CarFront size={14} />
-              <b>32</b>
-              <small>Total Unit</small>
-            </span>
-
-            <span>
-              <CalendarDays size={14} />
-              <b>126</b>
-              <small>Booking Aktif</small>
-            </span>
-
-            <span>
-              <ShieldCheck size={14} />
-              <b>98%</b>
-              <small>Kepuasan</small>
-            </span>
-          </div>
-        </aside>
       </section>
     </main>
   );

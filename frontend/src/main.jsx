@@ -9,6 +9,7 @@ import OrderManagementPage from "./pages/admin/orders/Index.jsx";
 import OrderConfirmationPage from "./pages/admin/orders/confirmation.jsx";
 import ManajemenDriver from "./pages/admin/drivers/Index.jsx";
 import DriverFormPage from "./pages/admin/drivers/form.jsx";
+import UserManagementPage from "./pages/admin/user/Index.jsx";
 import NotificationLayout from "./pages/admin/notifikasi/feed.jsx";
 import Notifikasi from "./pages/admin/notifikasi/Index.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
@@ -41,6 +42,7 @@ createRoot(document.getElementById("root")).render(
         <Route path="/admin/drivers" element={<ManajemenDriver />} />
         <Route path="/admin/drivers/create" element={<DriverFormPage />} />
         <Route path="/admin/drivers/:id/edit" element={<DriverFormPage />} />
+        <Route path="/admin/pengguna" element={<UserManagementPage />} />
       </Route>
 
       <Route path="*" element={<App />} />

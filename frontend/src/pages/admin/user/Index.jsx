@@ -1,335 +1,104 @@
-import {
-  Check,
-  ChevronDown,
-  Download,
-  Eye,
-  Filter,
-  MoreVertical,
-  Plus,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-  UserCog,
-} from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
+import { auth } from "../../../config/firebase.js";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
+import { loadCustomerActivity } from "./customerActivity.js";
 
-const users = [
-  {
-    initials: "JS",
-    tone: "mint",
-    name: "Joko Santoso",
-    detail: "Petani / Wiraswasta • Pria (38 th)",
-    nik: "330208******0002",
-    role: "Warga Terverifikasi",
-    roleTone: "light-blue",
-    place: "Dusun Krajan",
-    area: "RT 04 / RW 02",
-    phone: "+62 812-3456-7890",
-    activity: "10 menit yang lalu",
-    activityNote: "3 Laporan Aktif",
-    status: "Selesai Validasi",
-    statusTone: "mint",
-  },
-  {
-    initials: "BS",
-    tone: "peach",
-    name: "Pak Budi Santoso",
-    detail: "Pamong Wilayah • Pria (52 th)",
-    nik: "330208******0019",
-    role: "Ketua RT 04 / Pamong",
-    roleTone: "peach",
-    place: "Dusun Krajan",
-    area: "RW 02 / Penanggung Jawab RT 04",
-    phone: "+62 813-9988-7766",
-    activity: "2 jam yang lalu",
-    activityNote: "14 Warga",
-    status: "Aktif • Aparat RT",
-    statusTone: "mint",
-  },
-  {
-    initials: "SR",
-    tone: "lavender",
-    name: "Siti Rohmah",
-    detail: "Tenaga Pendidik PAUD • Wanita (29 th)",
-    nik: "330208******0044",
-    role: "Warga Terverifikasi",
-    roleTone: "light-blue",
-    place: "Dusun Krajan",
-    area: "RT 01 / RW 02",
-    phone: "+62 857-1234-9991",
-    activity: "Kemarin, 16:40",
-    activityNote: "1 Usulan Musrenbang",
-    status: "Selesai Validasi",
-    statusTone: "mint",
-  },
-  {
-    initials: "RA",
-    tone: "green",
-    name: "Rina Astuti",
-    detail: "Staf Balai Desa • Wanita (27 th)",
-    nik: "330208******0011",
-    role: "Operator Pelayanan & Loket",
-    roleTone: "blue",
-    place: "Balai Desa Sukamaju",
-    area: "Kantor Pelayanan Terpadu",
-    phone: "+62 821-3344-5566",
-    activity: "Sedang Online",
-    activityNote: "Menangani 26 Tiket",
-    status: "Super Operator",
-    statusTone: "blue",
-  },
-  {
-    initials: "BW",
-    tone: "orange",
-    name: "Bambang Wijaya",
-    detail: "Unggah KK & e-KTP 3 jam lalu",
-    nik: "330208******0089",
-    role: "Pendaftar Warga",
-    roleTone: "blue",
-    place: "Dusun Sukamaju Asri",
-    area: "RT 03 / RW 12 (Pindah Masuk)",
-    phone: "+62 899-0011-2233",
-    activity: "3 jam yang lalu",
-    activityNote: "Menunggu Tindakan Admin",
-    status: "Validasi e-KTP",
-    statusTone: "orange",
-    pending: true,
-  },
-];
+const orderCount = new Intl.NumberFormat("id-ID");
+const initialState = { status: "loading" };
 
-function Badge({ children, tone = "gray" }) {
-  return <span className={`reports-badge ${tone}`}>{children}</span>;
-}
-
-function UserRow({ user }) {
-  return (
-    <tr className={`user-row ${user.pending ? "pending" : ""}`}>
-      <td className="user-check">
-        <input type="checkbox" aria-label={`Pilih pengguna ${user.name}`} />
-      </td>
-      <td>
-        <div className="user-profile-cell">
-          <span className={`user-avatar ${user.tone}`}>{user.initials}</span>
-          <div>
-            <b>
-              {user.name} <Check size={11} />
-            </b>
-            <small>{user.detail}</small>
-            {user.pending && <em>WARGA BARU</em>}
-          </div>
-        </div>
-      </td>
-      <td>
-        <code>{user.nik}</code>
-      </td>
-      <td>
-        <Badge tone={user.roleTone}>
-          <i />
-          {user.role}
-        </Badge>
-      </td>
-      <td>
-        <div className="user-place">
-          <b>{user.place}</b>
-          <small>{user.area}</small>
-        </div>
-      </td>
-      <td>
-        <a
-          className="user-phone"
-          href={`tel:${user.phone.replace(/[^0-9]/g, "")}`}
-        >
-          ▤ {user.phone}
-        </a>
-      </td>
-      <td>
-        <div className={`user-activity ${user.pending ? "warning" : ""}`}>
-          <b>{user.activity}</b>
-          <small>{user.activityNote}</small>
-        </div>
-      </td>
-      <td>
-        <Badge tone={user.statusTone}>{user.status}</Badge>
-      </td>
-      <td>
-        <div className="user-actions">
-          {user.pending ? (
-            <button className="validate-action" type="button">
-              <Check size={11} /> Validasi Berkas
-            </button>
-          ) : (
-            <>
-              <button type="button" aria-label={`Lihat ${user.name}`}>
-                <Eye size={15} />
-              </button>
-              <button type="button" aria-label={`Kelola ${user.name}`}>
-                <UserCog size={14} />
-              </button>
-            </>
-          )}
-          <MoreVertical size={15} />
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-export default function IndexUsers() {
+export default function UserManagementPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [place, setPlace] = useState("Semua Dusun");
-  const [status, setStatus] = useState("Semua Status");
+  const [activity, setActivity] = useState(initialState);
+  const [attempt, setAttempt] = useState(0);
 
-  const filteredUsers = useMemo(
-    () =>
-      users.filter((user) => {
-        const searchable =
-          `${user.name} ${user.nik} ${user.phone} ${user.place}`.toLowerCase();
-        return (
-          searchable.includes(query.toLowerCase()) &&
-          (place === "Semua Dusun" || user.place === place) &&
-          (status === "Semua Status" || user.status === status)
-        );
-      }),
-    [query, place, status],
-  );
+  useEffect(() => {
+    let active = true;
 
-  const resetFilters = () => {
-    setQuery("");
-    setPlace("Semua Dusun");
-    setStatus("Semua Status");
-  };
+    async function loadActivity() {
+      try {
+        await auth.authStateReady();
+        if (!active) return;
+        if (!auth.currentUser) {
+          setActivity({ status: "signedOut" });
+          return;
+        }
+
+        const result = await loadCustomerActivity(auth.currentUser.uid);
+        if (active) setActivity(result);
+      } catch (error) {
+        if (active) setActivity({ status: "error", code: error.code });
+      }
+    }
+
+    loadActivity();
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (activity.status === "signedOut") return <Navigate to="/login" replace />;
 
   return (
-    <div className="admin-page reports-page user-page">
+    <div className="admin-page bg-[#f7f8fe] text-slate-700">
       <AdminSidebar open={sidebarOpen} setOpen={setSidebarOpen} />
       <div className="admin-content">
         <AdminTopbar setOpen={setSidebarOpen} />
-        <main className="admin-main reports-main">
-          <div className="admin-heading">
-            <div>
-              <h1>Manajemen Pengguna</h1>
-              <p>
-                Kelola data warga, hak akses, dan validasi akun yang terdaftar
-                di Portal SuaraDesa.
-              </p>
-            </div>
-          </div>
-          <div className="reports-toolbar">
-            <div className="reports-actions">
-              <button className="select-action">
-                <Filter size={13} /> Tindakan Massal (0){" "}
-                <ChevronDown size={12} />
-              </button>
-              <button>
-                <Download size={13} /> Ekspor Data
-              </button>
-              <button className="manual-report">
-                <Plus size={13} /> Tambah Pengguna
-              </button>
-            </div>
-          </div>
-          <section className="reports-filter user-filter">
-            <label className="report-search">
-              <Search size={14} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Cari NIK, Nama Lengkap, No WhatsApp, atau Dusun..."
-              />
-            </label>
-            <label className="user-select">
-              <select
-                value={place}
-                onChange={(event) => setPlace(event.target.value)}
-              >
-                <option>Semua Dusun</option>
-                <option>Dusun Krajan</option>
-                <option>Balai Desa Sukamaju</option>
-                <option>Dusun Sukamaju Asri</option>
-              </select>
-              <ChevronDown size={13} />
-            </label>
-            <label className="user-select">
-              <select
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-              >
-                <option>Semua Status</option>
-                <option>Selesai Validasi</option>
-                <option>Aktif • Aparat RT</option>
-                <option>Super Operator</option>
-                <option>Validasi e-KTP</option>
-              </select>
-              <SlidersHorizontal size={13} />
-            </label>
-            <button className="reset-filter" onClick={resetFilters}>
-              <RefreshCw size={12} /> Reset Filter
-            </button>
-          </section>
-          <section className="reports-table-card user-table-card">
-            <div className="reports-list-heading">
-              <h2>
-                Daftar Pengguna{" "}
-                <small>
-                  Menampilkan {filteredUsers.length} dari 3.858 total pengguna
-                </small>
-              </h2>
-              <span>
-                Diperbarui: 2 menit yang lalu <RefreshCw size={11} />
-              </span>
-            </div>
-            <div className="reports-table-wrapper">
-              <table className="reports-table users-table">
-                <thead>
-                  <tr>
-                    <th>
-                      <input
-                        type="checkbox"
-                        aria-label="Pilih semua pengguna"
-                      />
-                    </th>
-                    <th>PROFIL & NAMA LENGKAP</th>
-                    <th>NIK (TERENKRIPSI)</th>
-                    <th>PERAN / HAK AKSES</th>
-                    <th>WILAYAH DUSUN & RT/RW</th>
-                    <th>NO. WHATSAPP</th>
-                    <th>AKTIVITAS TERAKHIR</th>
-                    <th>STATUS VALIDASI</th>
-                    <th>AKSI OTORITAS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredUsers.length ? (
-                    filteredUsers.map((user) => (
-                      <UserRow user={user} key={user.nik} />
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={9} className="reports-empty">
-                        Tidak ada pengguna ditemukan.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="reports-pagination">
-              <span>
-                Menampilkan <b>10</b> dari <strong>3.858 total pengguna</strong>
-              </span>
-              <div>
-                <button>‹</button>
-                <button className="current">1</button>
-                <button>2</button>
-                <button>3</button>
-                <span>...</span>
-                <button>155</button>
-                <button>›</button>
+        <main className="px-4 pb-8 pt-[78px] sm:px-7">
+          <h1 className="mb-5 text-lg font-extrabold tracking-tight text-slate-800">Manajemen User</h1>
+          <section aria-labelledby="customer-list-heading" className="overflow-hidden rounded-lg border border-slate-100 bg-white">
+            <h2 id="customer-list-heading" className="p-3 text-xs font-bold text-slate-700">Daftar Pelanggan</h2>
+            {activity.status === "loading" && (
+              <p role="status" className="px-4 py-6 text-sm text-slate-500">Memuat data pelanggan…</p>
+            )}
+            {activity.status === "denied" && (
+              <p role="alert" className="px-4 py-6 text-sm text-red-700">Hanya admin yang dapat melihat data pelanggan.</p>
+            )}
+            {activity.status === "error" && (
+              <div className="flex flex-wrap items-center gap-3 px-4 py-6 text-sm">
+                <p role="alert" className="text-red-700">
+                  {activity.code === "permission-denied"
+                    ? "Firestore menolak akses baca data pelanggan atau pesanan."
+                    : "Data pelanggan dan pesanan gagal dimuat dari Firestore."}
+                </p>
+                <button
+                  type="button"
+                  className="rounded-md bg-blue-50 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-100"
+                  onClick={() => {
+                    setActivity(initialState);
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  Coba lagi
+                </button>
               </div>
-            </div>
+            )}
+            {activity.status === "ready" && (
+              activity.users.length === 0 ? (
+                <p className="px-4 py-6 text-sm text-slate-500">Belum ada akun pelanggan.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="bg-indigo-50/60 text-slate-600">
+                      <tr>
+                        <th scope="col" className="px-3 py-2.5">Nama dan Email</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Total Pesanan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activity.users.map((user) => (
+                        <tr key={user.id} className="border-t border-slate-100">
+                          <th scope="row" className="px-3 py-3 font-normal [overflow-wrap:anywhere]">
+                            <span className="block font-semibold">{user.name || "Pelanggan"}</span>
+                            {user.email && <span className="mt-0.5 block text-slate-500">{user.email}</span>}
+                          </th>
+                          <td className="px-3 py-3 text-right font-semibold tabular-nums">{orderCount.format(user.orderCount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
           </section>
         </main>
       </div>

@@ -12,6 +12,7 @@ import {
   LogOut,
   MessageSquare,
   MapPin,
+  UserRound,
   Users,
   X,
   Car,
@@ -25,6 +26,7 @@ const menu = [
   ["Manajemen Pesanan", ClipboardList, "/admin/orders"],
   // ["Aspirasi & Usulan Warga", MessageSquare, "/admin/aspirasi"],
   ["Manajemen Driver", Users, "/admin/drivers"],
+  ["Manajemen User", UserRound, "/admin/pengguna"],
   // ["Petugas & Disposisi", ClipboardCheck, "/admin/petugas"],
   // ["Laporan & Rekap Cetak", FileBarChart, "/admin/laporan"],
 ];

@@ -14,7 +14,6 @@ import {
   MoreVertical,
   Plus,
   Search,
-  Settings,
   Trash2,
   Users,
 } from "lucide-react";
@@ -58,7 +57,6 @@ export default function FleetManagementPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
-  const [type, setType] = useState("Semua Tipe");
   const [status, setStatus] = useState("Semua Status");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -111,11 +109,10 @@ export default function FleetManagementPage() {
         const text = `${car.name} ${car.id} ${car.plate}`.toLowerCase();
         return (
           text.includes(query.toLowerCase()) &&
-          (type === "Semua Tipe" || car.type === type) &&
           (status === "Semua Status" || car.status === status)
         );
       }),
-    [cars, query, type, status],
+    [cars, query, status],
   );
 
   const toggleSelected = (id) =>
@@ -130,7 +127,6 @@ export default function FleetManagementPage() {
     );
   const reset = () => {
     setQuery("");
-    setType("Semua Tipe");
     setStatus("Semua Status");
   };
   const removeCar = async () => {
@@ -193,15 +189,6 @@ export default function FleetManagementPage() {
               <b>{cars.filter((car) => car.status === "Disewa").length}</b>
               <small>Unit sedang berjalan</small>
             </article>
-            <article>
-              <span>
-                Dalam Servis <Settings size={16} />
-              </span>
-              <b className="fleet-orange">
-                {cars.filter((car) => car.status === "Servis").length}
-              </b>
-              <small>Perlu perhatian teknisi</small>
-            </article>
           </section>
           <section className="fleet-filter-card">
             <label className="fleet-search">
@@ -211,18 +198,6 @@ export default function FleetManagementPage() {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Cari nama kendaraan, ID, atau nomor polisi..."
               />
-            </label>
-            <label className="fleet-select">
-              <select
-                value={type}
-                onChange={(event) => setType(event.target.value)}
-              >
-                <option>Semua Tipe</option>
-                <option>MPV</option>
-                <option>City Car</option>
-                <option>SUV</option>
-              </select>
-              <ChevronDown size={14} />
             </label>
             <label className="fleet-select">
               <select
