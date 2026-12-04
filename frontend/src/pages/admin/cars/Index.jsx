@@ -27,6 +27,8 @@ import DatabaseLoading, {
 } from "../components/DatabaseLoading.jsx";
 import AdminSidebar from "../components/AdminSidebar.jsx";
 import AdminTopbar from "../components/AdminTopbar.jsx";
+import { useNotifications } from "../notifikasi/feed.jsx";
+import { countCarBookings } from "./bookingStats.js";
 import { carStatus } from "./rentalAvailability.js";
 
 const statusTone = {
@@ -53,6 +55,7 @@ function StatusBadge({ status }) {
 
 export default function FleetManagementPage() {
   const navigate = useNavigate();
+  const { orderSnapshots, ordersError } = useNotifications();
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -63,6 +66,10 @@ export default function FleetManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const showLoading = useMinimumLoading(loading);
+  const bookingsByCar = useMemo(
+    () => orderSnapshots && !ordersError ? countCarBookings(orderSnapshots) : null,
+    [orderSnapshots, ordersError],
+  );
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -83,7 +90,6 @@ export default function FleetManagementPage() {
               plate: data.plateNumber || data.plate || "-",
               price: Number(data.pricePerDay ?? data.rentalRate ?? 0),
               status,
-              bookings: Number(data.bookings ?? data.totalBookings ?? 0),
               tone: data.tone || "blue",
               imageUrl: data.imageUrl || "",
             };
@@ -105,14 +111,24 @@ export default function FleetManagementPage() {
 
   const filteredCars = useMemo(
     () =>
-      cars.filter((car) => {
-        const text = `${car.name} ${car.id} ${car.plate}`.toLowerCase();
-        return (
-          text.includes(query.toLowerCase()) &&
-          (status === "Semua Status" || car.status === status)
-        );
-      }),
-    [cars, query, status],
+      cars
+        .filter((car) => {
+          const text = `${car.name} ${car.id} ${car.plate}`.toLowerCase();
+          return (
+            text.includes(query.toLowerCase()) &&
+            (status === "Semua Status" || car.status === status)
+          );
+        })
+        .map((car) => {
+          const booking = bookingsByCar?.get(car.id);
+          return {
+            ...car,
+            bookings: booking?.total ?? 0,
+            bookingCustomers: booking?.customerIds.size ?? 0,
+          };
+        })
+        .sort((a, b) => b.bookingCustomers - a.bookingCustomers || b.bookings - a.bookings),
+    [cars, query, status, bookingsByCar],
   );
 
   const toggleSelected = (id) =>
@@ -302,8 +318,14 @@ export default function FleetManagementPage() {
                           <small className="fleet-muted">per 24 jam</small>
                         </td>
                         <td>
-                          <b>{car.bookings}</b>
-                          <small className="fleet-muted">booking selesai</small>
+                          {bookingsByCar ? (
+                            <>
+                              <b>{car.bookings} pesanan</b>
+                              <small className="fleet-muted">{car.bookingCustomers} akun pelanggan</small>
+                            </>
+                          ) : (
+                            <small className="fleet-muted">{ordersError ? "Gagal dimuat" : "Memuat…"}</small>
+                          )}
                         </td>
                         <td>
                           <StatusBadge status={car.status} />

@@ -1,5 +1,6 @@
 import { collection, doc, getDocFromServer, getDocsFromServer } from "firebase/firestore";
 import { db } from "../../../config/firebase.js";
+import { getOrderUserId } from "../orders/customer.js";
 
 const adminRoles = new Set(["admin", "superadmin"]);
 const customerRoles = new Set(["", "customer", "user"]);
@@ -34,8 +35,7 @@ export async function loadCustomerActivity(adminUid) {
 
   for (const order of orders.docs) {
     const data = order.data();
-    const uid = data.userId || data.uid || data.customerId || data.userUid ||
-      data.user?.uid || data.customer?.uid || data.user?.id || data.customer?.id;
+    const uid = getOrderUserId(data);
     const email = normalize(data.customerEmail || data.userEmail || data.user?.email || data.customer?.email || data.email);
     const customer = customers.get(uid ? String(uid) : idsByEmail.get(email));
     if (customer) customer.orderCount += 1;

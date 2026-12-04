@@ -39,6 +39,7 @@ import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DatabaseLoading, { useMinimumLoading } from "../components/DatabaseLoading.jsx";
 import { useToast } from "../../../components/Toast.jsx";
 import { readDriver } from "../drivers/Index.jsx";
+import { getOrderUserId } from "./customer.js";
 import { assignDriverOnConfirmation } from "./driverAssignment.js";
 import { downloadPaymentProofPdf } from "./paymentProof.js";
 import { getOrderStatus, needsDriver } from "./status.js";
@@ -240,11 +241,6 @@ function normalizeUserProfile(data, booking) {
     rejectionReason: user.rejectionReason || data.rejectionReason || "",
     documents,
   };
-}
-
-function getOrderUserId(order) {
-  return order.userId || order.uid || order.customerId || order.userUid ||
-    order.user?.uid || order.customer?.uid || order.user?.id || order.customer?.id;
 }
 
 async function fetchUserProfile(orderData, booking) {
