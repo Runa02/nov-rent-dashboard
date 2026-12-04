@@ -88,7 +88,7 @@ function AccountFeed({ user }) {
   const entries = useMemo(() => (orderSnapshots || []).flatMap(readNotifications).sort((a, b) =>
     (b.time ?? -Infinity) - (a.time ?? -Infinity) || a.id.localeCompare(b.id)), [orderSnapshots]);
   const state = error || (user === null ? "Masuk untuk melihat notifikasi." : !orderSnapshots ? "Memuat notifikasi..." : "");
-  return <Feed.Provider value={{ userLabel: profileName || fallback, entries, pending: entries.filter(item => item.pending), state, canManageDrivers: isAdmin, orderSnapshots, ordersError: error }}>
+  return <Feed.Provider value={{ userLabel: profileName || fallback, entries, pending: entries.filter(item => item.pending), state, isAdmin, canManageDrivers: isAdmin, orderSnapshots, ordersError: error }}>
     <Outlet />
   </Feed.Provider>;
 }

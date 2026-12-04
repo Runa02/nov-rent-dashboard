@@ -17,9 +17,10 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { collection, deleteDoc, doc, onSnapshot } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useToast } from "../../../components/Toast.jsx";
 import { db } from "../../../config/firebase.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import DatabaseLoading, {
@@ -53,9 +54,28 @@ function StatusBadge({ status }) {
   );
 }
 
+function PopularSwitch({ car, isAdmin, saving, onToggle }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={`Populer untuk ${car.name}`}
+      aria-checked={car.isPopular}
+      aria-busy={saving}
+      disabled={!isAdmin || saving}
+      className="fleet-popular-toggle"
+      onClick={() => onToggle(car)}
+    >
+      <span aria-hidden="true" className="fleet-popular-track" />
+      {saving ? "Menyimpan…" : car.isPopular ? "Aktif" : "Nonaktif"}
+    </button>
+  );
+}
+
 export default function FleetManagementPage() {
   const navigate = useNavigate();
-  const { orderSnapshots, ordersError } = useNotifications();
+  const { showToast } = useToast();
+  const { isAdmin, orderSnapshots, ordersError } = useNotifications();
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -63,6 +83,7 @@ export default function FleetManagementPage() {
   const [status, setStatus] = useState("Semua Status");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selected, setSelected] = useState([]);
+  const [savingPopularIds, setSavingPopularIds] = useState(() => new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const showLoading = useMinimumLoading(loading);
@@ -90,6 +111,7 @@ export default function FleetManagementPage() {
               plate: data.plateNumber || data.plate || "-",
               price: Number(data.pricePerDay ?? data.rentalRate ?? 0),
               status,
+              isPopular: String(data.isPopular).toLowerCase() === "true",
               tone: data.tone || "blue",
               imageUrl: data.imageUrl || "",
             };
@@ -144,6 +166,23 @@ export default function FleetManagementPage() {
   const reset = () => {
     setQuery("");
     setStatus("Semua Status");
+  };
+  const togglePopular = async (car) => {
+    if (!isAdmin || savingPopularIds.has(car.id)) return;
+
+    setSavingPopularIds((ids) => new Set(ids).add(car.id));
+    try {
+      await updateDoc(doc(db, "cars", car.id), { isPopular: !car.isPopular });
+    } catch (error) {
+      console.error("Gagal mengubah status populer armada:", error);
+      showToast(`Status populer ${car.name} gagal disimpan. Coba lagi.`, "error");
+    } finally {
+      setSavingPopularIds((ids) => {
+        const nextIds = new Set(ids);
+        nextIds.delete(car.id);
+        return nextIds;
+      });
+    }
   };
   const removeCar = async () => {
     if (!deleteTarget) return;
@@ -263,6 +302,7 @@ export default function FleetManagementPage() {
                     <th>TIPE / TAHUN</th>
                     <th>TARIF HARIAN</th>
                     <th>BOOKING</th>
+                    <th scope="col">POPULER</th>
                     <th>STATUS</th>
                     <th>AKSI</th>
                   </tr>
@@ -270,7 +310,7 @@ export default function FleetManagementPage() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="8" className="fleet-empty">
+                      <td colSpan="9" className="fleet-empty">
                         Memuat data armada...
                       </td>
                     </tr>
@@ -328,6 +368,14 @@ export default function FleetManagementPage() {
                           )}
                         </td>
                         <td>
+                          <PopularSwitch
+                            car={car}
+                            isAdmin={isAdmin}
+                            saving={savingPopularIds.has(car.id)}
+                            onToggle={togglePopular}
+                          />
+                        </td>
+                        <td>
                           <StatusBadge status={car.status} />
                         </td>
                         <td>
@@ -354,7 +402,7 @@ export default function FleetManagementPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="8" className="fleet-empty">
+                      <td colSpan="9" className="fleet-empty">
                         Belum ada kendaraan di Firestore.
                       </td>
                     </tr>
